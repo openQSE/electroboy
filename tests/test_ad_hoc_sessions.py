@@ -151,3 +151,66 @@ class AdHocSessionCatalogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_adhoc_commands_do_not_send_initial_prompts(tmp_path):
+    from electroboy.workflows.software.ad_hoc import ad_hoc_agent_command
+
+    for provider in ("codex", "opencode"):
+        for session_id in (None, "example-session"):
+            command = ad_hoc_agent_command(tmp_path, session_id, backend=provider)
+            assert "--prompt" not in command
+            assert not any("document rules" in argument for argument in command)
+            if session_id:
+                assert session_id in command
+
+
+def test_empty_codex_threads_have_distinct_identities(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from electroboy.workflows.software.ad_hoc import create_codex_ad_hoc_session
+
+    executable = tmp_path / "codex-ornl-fixture"
+    home = tmp_path / "home"
+    home.mkdir()
+    executable.write_text(
+        f"#!{os.sys.executable}\n"
+        "import json,sys,uuid\n"
+        "from pathlib import Path\n"
+        f"home=Path({str(home)!r})\n"
+        "thread=None\n"
+        "for line in sys.stdin:\n"
+        " request=json.loads(line); method=request.get('method'); ident=request.get('id')\n"
+        " if method == 'initialize': result={'codexHome':str(home)}\n"
+        " elif method == 'thread/start':\n"
+        "  thread={'id':str(uuid.uuid4()),'cwd':request['params']['cwd']}; result={'thread':thread}\n"
+        " elif method == 'thread/name/set':\n"
+        "  path=home/'sessions'/('rollout-'+thread['id']+'.jsonl'); path.parent.mkdir(parents=True,exist_ok=True)\n"
+        "  path.write_text(json.dumps({'type':'session_meta','payload':thread})+'\\n'); result={}\n"
+        " else: continue\n"
+        " print(json.dumps({'id':ident,'result':result}),flush=True)\n"
+    )
+    executable.chmod(0o755)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        sessions = list(pool.map(
+            lambda _: create_codex_ad_hoc_session(tmp_path, str(executable)), range(2)
+        ))
+    assert sessions[0].session_id != sessions[1].session_id
+    assert all(session.cwd == tmp_path for session in sessions)
+    assert all(not session.user_messages for session in sessions)
+
+
+def test_codex_server_failure_does_not_guess_session_identity(tmp_path):
+    import pytest
+    from electroboy.service.sessions import AgentSessionError
+    from electroboy.workflows.software.ad_hoc import create_codex_ad_hoc_session
+
+    executable = tmp_path / "codex-ornl-failure-fixture"
+    executable.write_text(
+        f"#!{os.sys.executable}\n"
+        "import json,sys\n"
+        "request=json.loads(sys.stdin.readline())\n"
+        "print(json.dumps({'id':request['id'],'result':{}}),flush=True)\n"
+    )
+    executable.chmod(0o755)
+    with pytest.raises(AgentSessionError, match="closed|exited"):
+        create_codex_ad_hoc_session(tmp_path, str(executable))

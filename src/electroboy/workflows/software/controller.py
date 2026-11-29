@@ -35,10 +35,10 @@ from electroboy.state_store import StateError, StateStore
 from .ad_hoc import (
     ad_hoc_agent_command,
     ad_hoc_session_history,
+    create_codex_ad_hoc_session,
     recorded_agent_session,
     remember_ad_hoc_session,
     resumable_ad_hoc_session,
-    start_ad_hoc_session_tracking,
     upgrade_agent_history,
 )
 from .domain import (
@@ -550,8 +550,6 @@ class SoftwareWorkflowController(BoundWorkflowController):
                 session.start()
                 return session, True
 
-        provider_session = None
-        known_provider_paths: frozenset[Path] = frozenset()
         executable = selection.executable
         if requested_session_id:
             provider_session = resumable_ad_hoc_session(
@@ -571,18 +569,15 @@ class SoftwareWorkflowController(BoundWorkflowController):
                 title=requested_name or None,
             )
         else:
-            known_provider_paths = codex_session_paths(
-                executable=executable, root=command_root
+            provider_session = create_codex_ad_hoc_session(
+                command_root, executable, requested_name
             )
 
-        metadata: dict[str, object] = {"provider": "codex"}
-        if provider_session is not None:
-            metadata.update(
-                {
-                    "provider_session_id": provider_session.session_id,
-                    "resumed_session": True,
-                }
-            )
+        metadata: dict[str, object] = {
+            "provider": "codex",
+            "provider_session_id": provider_session.session_id,
+            "resumed_session": bool(requested_session_id),
+        }
         with self.services.contexts.lock:
             context = self.services.contexts.require(context_id)
             current_root = self.services.contexts.command_root(context)
@@ -620,6 +615,13 @@ class SoftwareWorkflowController(BoundWorkflowController):
             context.selected_session_id = session.session_id
             self.services.sessions.record(context, session)
         try:
+            if not requested_session_id:
+                remember_ad_hoc_session(
+                    self.services.files.state_root,
+                    provider_session,
+                    electroboy_session_id=session.session_id,
+                    title=requested_name or None,
+                )
             session.start()
         except Exception:
             with self.services.contexts.lock:
@@ -629,28 +631,6 @@ class SoftwareWorkflowController(BoundWorkflowController):
                     if context.selected_session_id == session.session_id:
                         context.selected_session_id = None
             raise
-        if provider_session is None:
-
-            def registered(provider: CodexSessionSummary) -> None:
-                provider_id = provider.session_id
-                if provider_id:
-                    with self.services.contexts.lock:
-                        session.metadata["provider_session_id"] = provider_id
-                        session.metadata["resumed_session"] = False
-                        self.services.sessions.record(context, session)
-
-            start_ad_hoc_session_tracking(
-                self.services.files.state_root,
-                command_root,
-                session.session_id,
-                known_provider_paths,
-                session.is_active,
-                registered,
-                title=requested_name or None,
-                executable=str(
-                    session.metadata.get("provider_executable") or executable
-                ),
-            )
         return session, True
 
     def open_meta_project(self, context_id: str, path: str) -> dict[str, object]:

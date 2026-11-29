@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import queue
+import subprocess
 import threading
 import time
 from collections.abc import Callable, Collection
@@ -10,23 +13,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from electroboy.adapters.codex_sessions import (
+    CODEX_SESSION_ID_RE,
     CodexSessionSummary,
     codex_session_by_id,
     codex_session_from_path,
     codex_session_paths,
     codex_sessions_directory,
 )
-from electroboy.instructions import load_instruction
 from electroboy.runtime import interactive_command
 from electroboy.service.agent_backend import migrate_agent_selection
 from electroboy.service.agent_migration import (
     migrate_session_catalog,
     preserve_unresolved_selection,
 )
-from electroboy.workflows.software.agent_rules import (
-    materialize_software_agent_rules,
-    prompt_with_software_agent_rules,
-)
+from electroboy.service.sessions import AgentSessionError
 
 AD_HOC_CATALOG_RELATIVE_PATH = Path(".electroboy") / "service" / "ad-hoc-sessions.json"
 _LEGACY_AD_HOC_PROMPT = "Here is the code base. Follow what the operator says."
@@ -66,29 +66,123 @@ def ad_hoc_agent_command(
     provider_session_id: str | None = None,
     backend: str = "codex",
 ) -> list[str]:
-    """Build a new or resumed Codex TUI command for ad-hoc work."""
+    """Build a prompt-free interactive command for ad-hoc work."""
 
-    rules_path = materialize_software_agent_rules(root)
-    prompt = (
-        prompt_with_software_agent_rules(
-            load_instruction(
-                "electroboy.workflows.software", "ad-hoc-resume.md"
-            ).rstrip("\n"),
-            rules_path,
-        )
-        if provider_session_id
-        else ad_hoc_agent_prompt(rules_path)
-    )
     return interactive_command(
-        root, prompt, backend=backend, session_id=provider_session_id
+        root, "", backend=backend, session_id=provider_session_id
     )
 
 
-def ad_hoc_agent_prompt(rules_path: str) -> str:
-    """Keep an ad-hoc agent independent from the staged workflow."""
+def create_codex_ad_hoc_session(
+    root: Path, executable: str, title: str = ""
+) -> CodexSessionSummary:
+    """Persist an empty Codex thread, then use its exact ID for the TUI."""
+    messages: queue.Queue[dict[str, object]] = queue.Queue()
+    try:
+        process = subprocess.Popen(
+            [executable, "app-server"],
+            cwd=root,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            start_new_session=True,
+            env={
+                **os.environ,
+                "ELECTROBOY_PROJECT_ROOT": str(root.resolve()),
+                "AI_PIPELINE_PROJECT_ROOT": str(root.resolve()),
+            },
+        )
+    except OSError as error:
+        raise AgentSessionError(f"Cannot start Codex app server: {error}") from error
 
-    prompt = load_instruction("electroboy.workflows.software", "ad-hoc.md").rstrip("\n")
-    return prompt_with_software_agent_rules(prompt, rules_path)
+    def read_responses() -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(event, dict):
+                messages.put(event)
+
+    reader = threading.Thread(target=read_responses, daemon=True)
+    reader.start()
+
+    def request(request_id: int, method: str, params: dict[str, object]) -> dict:
+        assert process.stdin is not None
+        try:
+            process.stdin.write(
+                json.dumps({"id": request_id, "method": method, "params": params})
+                + "\n"
+            )
+            process.stdin.flush()
+        except (OSError, BrokenPipeError) as error:
+            raise AgentSessionError("Codex app server closed unexpectedly.") from error
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            try:
+                event = messages.get(
+                    timeout=max(0.001, min(0.25, deadline - time.monotonic()))
+                )
+            except queue.Empty:
+                if process.poll() is not None:
+                    raise AgentSessionError("Codex app server exited unexpectedly.")
+                continue
+            if event.get("id") != request_id:
+                continue
+            if "error" in event:
+                error = event["error"]
+                detail = (
+                    error.get("message", "request failed")
+                    if isinstance(error, dict)
+                    else "request failed"
+                )
+                raise AgentSessionError(f"Codex {method} failed: {detail}")
+            result = event.get("result")
+            return result if isinstance(result, dict) else {}
+        raise AgentSessionError(f"Codex {method} timed out.")
+
+    try:
+        request(
+            1, "initialize", {"clientInfo": {"name": "electroboy", "version": "0.1"}}
+        )
+        assert process.stdin is not None
+        process.stdin.write(json.dumps({"method": "initialized", "params": {}}) + "\n")
+        process.stdin.flush()
+        result = request(2, "thread/start", {"cwd": str(root.resolve())})
+        thread = result.get("thread")
+        thread_id = str(thread.get("id") or "") if isinstance(thread, dict) else ""
+        if not CODEX_SESSION_ID_RE.fullmatch(thread_id):
+            raise AgentSessionError("Codex did not return a valid new session ID.")
+        # Naming an empty thread makes it durable without submitting a model turn.
+        request(
+            3,
+            "thread/name/set",
+            {"threadId": thread_id, "name": title or "Ad-hoc session"},
+        )
+    finally:
+        if process.stdin:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+        reader.join(timeout=3)
+        if process.stdout:
+            process.stdout.close()
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        session = codex_session_by_id(thread_id, executable=executable, root=root)
+        if session and session.cwd == root.resolve():
+            return session
+        time.sleep(0.05)
+    raise AgentSessionError("Codex did not persist the new ad-hoc session.")
 
 
 def ad_hoc_session_history(

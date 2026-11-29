@@ -951,6 +951,8 @@ The group determines the command interface. A command can be a name on the
 service's `PATH` or an absolute path. Only executable commands appear in the
 pickers; absolute paths display their final component. Each agent retains its
 own selection. Existing sessions retain their recorded provider and command.
+Software ad-hoc agents start or resume without an automatic prompt; their
+selected harness still loads its own project and global instructions.
 
 OpenCode interactive sessions use the terminal settings in
 `config/opencode.json` under the service state root. ElectroBoy creates this
@@ -966,7 +968,7 @@ ElectroBoy's built-in agent instructions are stored as package resources in
 `mode-instruction` directories. In a source checkout, inspect:
 
 - `src/electroboy/workflows/software/mode-instruction/` for software workflow
-  prompts, ad-hoc guidance, and software document rules.
+  prompts and software document rules.
 - `src/electroboy/workflows/code_learner/mode-instruction/` for Code Learner
   generation and tutor prompts.
 - `src/electroboy/modules/mode-instruction/` for creative-writing, corkboard,

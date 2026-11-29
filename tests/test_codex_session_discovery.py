@@ -215,9 +215,13 @@ def test_service_persists_discovered_uuid_and_resumes_after_restart(
     build_service_services(state, state.workflow_registry).sessions.set_workspace_backend(
         context_id, binary.name,
     )
-    with mock.patch(
-        "electroboy.service.AgentSession.start",
-        side_effect=lambda: write_rollout(home, project, FIRST),
+    def create_session(root, selected_executable, title):
+        path = write_rollout(home, project, FIRST)
+        return codex_session_from_path(path, executable=selected_executable)
+
+    with (
+        mock.patch("electroboy.service.AgentSession.start"),
+        mock.patch("electroboy.workflows.software.controller.create_codex_ad_hoc_session", side_effect=create_session),
     ):
         session, started = state.workflow_controller("software").start_ad_hoc_agent(
             context_id,

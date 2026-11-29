@@ -8,7 +8,7 @@ from pathlib import Path
 from electroboy.modules import corkboard_generation, creative_workspace
 from electroboy.state_store import StateStore
 from electroboy.workflows.code_learner import prompts
-from electroboy.workflows.software import ad_hoc, cli
+from electroboy.workflows.software import cli
 
 
 def _digest(values):
@@ -81,7 +81,6 @@ def test_software_prompt_parity(tmp_path):
     store = StateStore(tmp_path)
     store.init_run(run_id="prompt-parity")
     outputs = [
-        ad_hoc.ad_hoc_agent_prompt(".electroboy/local/agent-rules/software.md"),
         *[
             cli._authoring_prompt(store, stage)
             for stage in ("requirements", "design", "implementation-plan", "test-plan")
@@ -95,5 +94,5 @@ def test_software_prompt_parity(tmp_path):
     outputs = [value.replace(str(tmp_path), "<root>") for value in outputs]
     assert (
         _digest(outputs)
-        == "8b7a9069ea81b09ec13553bc667eb24013c3530f5bad87baa7c9985e6e815fe2"
+        == "26c7446e1c934835d361188d617edb4187db6c12c5f7e36e2b726e24fb8ef81f"
     )

@@ -133,6 +133,23 @@ from electroboy.state_store import StateError, StateStore  # noqa: E402
 
 
 class ServiceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from uuid import uuid4
+        from electroboy.adapters.codex_sessions import CodexSessionSummary
+
+        def fake_codex_session(root, executable, title=""):
+            return CodexSessionSummary(
+                str(uuid4()), root.resolve(), "", "", (), root / "fixture-rollout.jsonl",
+                executable,
+            )
+
+        patcher = mock.patch(
+            "electroboy.workflows.software.controller.create_codex_ad_hoc_session",
+            side_effect=fake_codex_session,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_document_open_picker_starts_at_project_root(self) -> None:
         page = read_service_text_asset("pane-window.html")
@@ -9286,7 +9303,7 @@ eval(`(async () => {
         self.assertIn("-m electroboy --root", session.command[2])
         self.assertIn("requirements", session.command[2])
 
-    def test_service_state_starts_ad_hoc_agent_with_minimal_prompt(self) -> None:
+    def test_service_state_starts_ad_hoc_agent_without_prompt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             service_root = Path(tmp) / "service"
             project_root = Path(tmp) / "project"
@@ -9322,19 +9339,10 @@ eval(`(async () => {
         self.assertEqual(session.command[:2], ["codex", "--cd"])
         self.assertEqual(str(project_root.resolve()), session.command[2])
         self.assertIn("--sandbox", session.command)
-        prompt = session.command[-1]
-        self.assertIn("ad-hoc agent for this code base", prompt)
-        self.assertIn("workflow stage is irrelevant", prompt)
-        self.assertIn("until the operator gives you a task", prompt)
-        self.assertIn("Do not run any electroboy workflow command", prompt)
-        self.assertIn(
-            "Wait for and then follow the operator's next instruction",
-            prompt,
-        )
-        self.assertIn("Effective rules file:", prompt)
-        self.assertTrue(rules_created)
-        self.assertNotIn("requirements", session.command[-1])
-        self.assertNotIn("detailed-design", session.command[-1])
+        self.assertEqual(session.command[-2], "resume")
+        self.assertEqual(session.command[-1], session.metadata["provider_session_id"])
+        self.assertFalse(session.metadata["resumed_session"])
+        self.assertFalse(rules_created)
         self.assertEqual(payload["selected_session_id"], session.session_id)
         self.assertEqual(payload["sessions"][0]["kind"], "ad-hoc")
         self.assertEqual(payload["sessions"][0]["name"], "Authentication refactor")
@@ -9530,10 +9538,8 @@ eval(`(async () => {
             [entry["provider_session_id"] for entry in filtered_history["sessions"]],
             [older_session_id],
         )
-        self.assertEqual(session.command[-3:-1], ["resume", provider_session_id])
+        self.assertEqual(session.command[-2:], ["resume", provider_session_id])
         self.assertIn("--no-alt-screen", session.command)
-        self.assertIn("Effective rules file:", session.command[-1])
-        self.assertIn("wait for the operator", session.command[-1])
         self.assertEqual(
             session.metadata["provider_session_id"],
             provider_session_id,

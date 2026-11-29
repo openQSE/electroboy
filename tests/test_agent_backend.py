@@ -269,9 +269,13 @@ def test_software_agents_capture_workspace_default_and_explicit_override(tmp_pat
     with (
         patch("shutil.which", side_effect=lambda name: f"/bin/{name}"),
         patch.object(AgentSession, "start"),
-        patch("electroboy.workflows.software.controller.codex_session_paths", return_value=frozenset()),
-        patch("electroboy.workflows.software.controller.start_ad_hoc_session_tracking"),
+        patch("electroboy.workflows.software.controller.create_codex_ad_hoc_session") as create_session,
+        patch("electroboy.workflows.software.controller.remember_ad_hoc_session"),
     ):
+        from electroboy.adapters.codex_sessions import CodexSessionSummary
+        create_session.return_value = CodexSessionSummary(
+            "019f3cb6-60c3-7320-896b-e5eb9a6a8dd2", root, "", "", (), root / "rollout.jsonl",
+        )
         services.set_workspace_backend(workspace, "codex-fixture-alpha")
         first, _ = controller.start_ad_hoc_agent(workspace)
         second, _ = controller.start_ad_hoc_agent(workspace, agent_binary="opencode")
@@ -511,6 +515,7 @@ def test_workflow_launches_opencode_and_resumes_only_its_own_history(
         first, created = start(context_id)
         assert created and first.command[0] == "opencode"
         assert first.command[1] == "mini"
+        assert ("--prompt" in first.command) == (workflow == "creative-writing")
         assert "--standalone" not in first.command
         assert first.metadata["provider"] == "opencode"
         assert first.environment["ELECTROBOY_AGENT_BACKEND"] == "opencode"
@@ -518,6 +523,7 @@ def test_workflow_launches_opencode_and_resumes_only_its_own_history(
         resumed, created = start(context_id, provider_session_id=provider_id)
         assert resumed.metadata["resumed_session"]
         assert provider_id in resumed.command
+        assert ("--prompt" in resumed.command) == (workflow == "creative-writing")
         with pytest.raises(AgentSessionError, match="not found"):
             start(
                 context_id, provider_session_id="00000000-0000-0000-0000-000000000000"

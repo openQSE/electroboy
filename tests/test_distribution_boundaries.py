@@ -651,7 +651,7 @@ def test_instruction_loader_works_in_split_installation(production_wheels, tmp_p
 from electroboy.instructions import load_instruction
 assert 'Return only' in load_instruction('electroboy.adapters', 'json-schema.md')
 assert 'creative writing collaborator' in load_instruction('electroboy.modules', 'creative-writing.md')
-assert 'ad-hoc agent' in load_instruction('electroboy.workflows.software', 'ad-hoc.md')
+assert 'ElectroBoy document rules' in load_instruction('electroboy.workflows.software', 'document-rule-reminder.md')
 assert 'Code Learner' in load_instruction('electroboy.workflows.code_learner', 'shared-instructions.md')
 """
     environment = os.environ.copy()
