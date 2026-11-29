@@ -1360,6 +1360,8 @@
           });
         },
       );
+      // The Agent menu already chooses the harness for the next start.
+      agentSelect.closest(".agent-launch-selection").hidden = true;
       await refreshHistory(agentSelect.value);
       function selectedClearIds() {
         return [...new Set([...clearList.querySelectorAll('input[type="checkbox"]:checked')]

@@ -2056,6 +2056,7 @@ eval(`${code}
         self.assertIn('class="ad-hoc-clear-select-all"', software)
         self.assertIn('class="ad-hoc-session-list ad-hoc-clear-list"', software)
         self.assertIn('clearDialog.showModal()', software)
+        self.assertIn('agentSelect.closest(".agent-launch-selection").hidden = true', software)
         self.assertIn('Also delete session history', software)
         self.assertIn('/api/agents/ad-hoc/sessions/clear', software)
         self.assertIn('deleteBox.checked = false', software)

@@ -2759,7 +2759,8 @@ clearList.querySelectorAll = (selector) => (clearList.children || []).map(child 
   .filter(input => !selector.includes(':checked') || input.checked);
 const list = dialog.querySelector('.ad-hoc-session-list');
 list.replaceChildren = () => {};
-const agentSelect = {value: 'ai-opencode', disabled: false};
+const agentLabel = {hidden: false};
+const agentSelect = {value: 'ai-opencode', disabled: false, closest: () => agentLabel};
 let sessions = ['ses_one', 'ses_two', 'ses_three'].map(id => ({provider_session_id: id}));
 const requests = [];
 const runtimeApi = {getState: () => ({contextId: 'workspace'})};
@@ -2783,6 +2784,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 (async () => {
   const choice = chooseAdHocSession();
   await tick();
+  if (!agentLabel.hidden) throw Error('redundant agent selector is visible');
   fields['.ad-hoc-clear-open'].onclick();
   if (!clearDialog.open || !dialog.open) throw Error('clear dialog was not opened separately');
   const confirm = clearFields['.ad-hoc-clear-confirm'];
