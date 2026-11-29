@@ -58,7 +58,7 @@
     select.replaceChildren(...(config.backends || []).map((binary) => {
       const option = document.createElement("option");
       option.value = binary;
-      option.textContent = binary;
+      option.textContent = binary.split("/").pop();
       option.disabled = config.availability?.[binary] === false;
       return option;
     }));
@@ -414,7 +414,7 @@
       selection.replaceChildren(...(config.backends || []).map((binary) => {
         const option = document.createElement("option");
         option.value = binary;
-        option.textContent = binary;
+        option.textContent = binary.split("/").pop();
         option.disabled = config.availability?.[binary] === false;
         return option;
       }));

@@ -32,7 +32,7 @@
           select.replaceChildren(...config.backends.map((binary) => {
             const option = document.createElement("option");
             option.value = binary;
-            option.textContent = binary;
+            option.textContent = binary.split("/").pop();
             option.disabled = config.availability?.[binary] === false;
             if (option.disabled) option.title = "Executable unavailable in the service environment";
             return option;

@@ -230,6 +230,10 @@ eval(`${code}
         self.assertIn("Default for new agents", source)
         self.assertNotIn("Stop agents and switch", source)
         self.assertIn("config.backends.map", source)
+        self.assertIn('option.textContent = binary.split("/").pop()', source)
+        pane_tools = (Path(__file__).resolve().parents[1] /
+                      "src/electroboy/modules/assets/agent-pane-tools.js").read_text()
+        self.assertEqual(pane_tools.count('option.textContent = binary.split("/").pop()'), 2)
         self.assertNotIn("window.confirm", source)
 
     def test_installed_entry_points_register_provider_metadata(self) -> None:
