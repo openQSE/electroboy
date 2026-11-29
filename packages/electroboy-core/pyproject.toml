@@ -38,6 +38,7 @@ include-package-data = false
 electroboy = [
   "assets/*.png",
   "assets/service/*.html",
+  "assets/service/*.json",
   "assets/service/css/*.css",
   "assets/service/js/core/*.js",
 ]

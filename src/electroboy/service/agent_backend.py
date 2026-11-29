@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+from importlib.resources import files
 import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -201,12 +203,44 @@ class AgentBackend:
             raise AgentSessionError(f"Backend executable is unavailable: {binary}")
         return AgentSelection(binary, providers.pop(), executable)
 
+    def _opencode_cli_config(self) -> str:
+        path = self.config_path.parent / "opencode.json"
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            defaults = files("electroboy").joinpath(
+                "assets/service/opencode-defaults.json"
+            ).read_text(encoding="utf-8")
+            try:
+                with path.open("x", encoding="utf-8") as output:
+                    output.write(defaults)
+            except FileExistsError:
+                pass
+        try:
+            configured = json.loads(path.read_text(encoding="utf-8"))
+            inherited = json.loads(os.environ.get("OPENCODE_CLI_CONFIG_CONTENT") or "{}")
+            if not isinstance(configured, dict) or not isinstance(inherited, dict):
+                raise ValueError("settings must be JSON objects")
+        except (OSError, ValueError) as error:
+            raise AgentSessionError(f"Invalid OpenCode CLI settings: {error}") from error
+
+        def merge(base, overrides):
+            for key, value in overrides.items():
+                if isinstance(value, dict) and isinstance(base.get(key), dict):
+                    merge(base[key], value)
+                else:
+                    base[key] = value
+            return base
+
+        return json.dumps(merge(inherited, configured))
+
     def prepare_selection(self, session: AgentSession, selection: AgentSelection) -> None:
         """Prepare a session without binding it to later default changes."""
         session.metadata["provider"] = selection.provider
         session.metadata["provider_binary"] = selection.binary
         session.metadata["provider_executable"] = selection.executable
         session.metadata["selection_status"] = "resolved"
+        if selection.provider == "opencode":
+            session.environment["OPENCODE_CLI_CONFIG_CONTENT"] = self._opencode_cli_config()
         session.environment["ELECTROBOY_AGENT_BACKEND"] = selection.provider
         session.environment["ELECTROBOY_AGENT_EXECUTABLE"] = selection.binary
         command = backend_config(selection.provider, session.cwd, interactive=True).command

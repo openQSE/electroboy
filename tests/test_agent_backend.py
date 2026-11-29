@@ -510,7 +510,8 @@ def test_workflow_launches_opencode_and_resumes_only_its_own_history(
         services.set_workspace_backend(context_id, "opencode")
         first, created = start(context_id)
         assert created and first.command[0] == "opencode"
-        assert "--standalone" in first.command
+        assert first.command[1] == "mini"
+        assert "--standalone" not in first.command
         assert first.metadata["provider"] == "opencode"
         assert first.environment["ELECTROBOY_AGENT_BACKEND"] == "opencode"
         provider_id = first.metadata["provider_session_id"]
@@ -728,3 +729,29 @@ def test_resume_preserves_recorded_provider_after_configuration_changes(tmp_path
     assert backend.resolve_recorded(str(executable), [record]).provider == "opencode"
     config.write_text("codex:\n  command: []\n")
     assert backend.resolve_recorded(str(executable), [record]).binary == str(executable)
+
+
+def test_opencode_session_loads_cli_settings_and_preserves_other_overrides(tmp_path, monkeypatch):
+    backend = AgentBackend(threading.RLock(), lambda: [tmp_path])
+    config = tmp_path / "config" / "opencode.json"
+    config.parent.mkdir()
+    config.write_text('{"mouse": false, "mini": {"footer": "hide"}}')
+    monkeypatch.setenv("OPENCODE_CLI_CONFIG_CONTENT", '{"mini": {"tools": "show"}, "animations": false}')
+    session = AgentSession(["opencode"], tmp_path)
+    with patch("shutil.which", return_value="/bin/true"):
+        backend.prepare_selection(session, backend.resolve("opencode", tmp_path))
+    settings = json.loads(session.environment["OPENCODE_CLI_CONFIG_CONTENT"])
+    assert settings == {
+        "mouse": False, "mini": {"footer": "hide", "tools": "show"},
+        "animations": False,
+    }
+
+
+def test_opencode_cli_defaults_are_installed_if_missing(tmp_path):
+    backend = AgentBackend(threading.RLock(), lambda: [tmp_path])
+    session = AgentSession(["opencode"], tmp_path)
+    with patch("shutil.which", return_value="/bin/true"):
+        backend.prepare_selection(session, backend.resolve("opencode", tmp_path))
+    settings = json.loads((tmp_path / "config/opencode.json").read_text())
+    assert settings["mouse"] is False
+    assert settings["mini"] == {"tools": "show", "footer": "show", "thinking": "show"}

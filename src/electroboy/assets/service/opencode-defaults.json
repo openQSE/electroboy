@@ -1,0 +1,12 @@
+{
+  "mouse": false,
+  "theme": {"mode": "system"},
+  "session": {
+    "sidebar": "hide",
+    "scrollbar": false,
+    "thinking": "hide",
+    "markdown": "rendered"
+  },
+  "terminal": {"copy": "manual"},
+  "mini": {"tools": "show", "footer": "show", "thinking": "show"}
+}

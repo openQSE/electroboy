@@ -18,11 +18,17 @@ def opencode_interactive_command(
     args: Iterable[str] = (),
     sandbox: str = "workspace-write",
 ) -> list[str]:
-    # A private server belongs to this process tree and dies with the agent.
-    return [executable, str(Path(root).resolve()), "--standalone", *args]
+    # mini uses the process working directory as its project root.
+    return [executable, "mini", *args]
 
 
 class OpenCodeInteractiveRuntime(InteractiveCliRuntime):
+    def _runtime_env(self):
+        env = super()._runtime_env()
+        if "OPENCODE_CLI_CONFIG_CONTENT" in os.environ:
+            env["OPENCODE_CLI_CONFIG_CONTENT"] = os.environ["OPENCODE_CLI_CONFIG_CONTENT"]
+        return env
+
     def _command(self, invocation):
         command = opencode_interactive_command(
             self.root, executable=self.config.command, args=self.config.args

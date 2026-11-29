@@ -951,3 +951,11 @@ The group determines the command interface. A command can be a name on the
 service's `PATH` or an absolute path. Only executable commands appear in the
 pickers; absolute paths display their final component. Each agent retains its
 own selection. Existing sessions retain their recorded provider and command.
+
+OpenCode interactive sessions use the terminal settings in
+`config/opencode.json` under the service state root. ElectroBoy creates this
+file with its default settings if it is missing. Edit it to change OpenCode's
+mouse capture, theme, full-screen interface, or mini interface. The settings
+are supplied through `OPENCODE_CLI_CONFIG_CONTENT` for new agent sessions.
+File values take precedence over matching inherited inline settings; unrelated
+inherited settings are retained.

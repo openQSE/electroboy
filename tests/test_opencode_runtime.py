@@ -9,7 +9,7 @@ from electroboy.adapters.opencode_interactive import OpenCodeInteractiveRuntime
 from electroboy.config import DEFAULT_CONFIG
 
 
-def test_interactive_command_uses_prompt_and_private_server(tmp_path):
+def test_interactive_command_uses_prompt_and_shared_server(tmp_path):
     runtime = OpenCodeInteractiveRuntime(
         DEFAULT_CONFIG.runtimes["opencode-interactive"], tmp_path
     )
@@ -20,8 +20,7 @@ def test_interactive_command_uses_prompt_and_private_server(tmp_path):
     )
     assert command == [
         "opencode",
-        str(tmp_path),
-        "--standalone",
+        "mini",
         "--session",
         "ses_design",
         "--prompt",
@@ -98,3 +97,11 @@ def test_tutor_permissions_are_environment_only(monkeypatch):
     assert config["model"] == "local/example"
     assert config["agent"]["electroboy-reader"]["permission"]["*"] == "deny"
     assert interactive_environment("codex", sandbox="read-only") == {}
+
+
+def test_interactive_runtime_passes_cli_config_to_child(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCODE_CLI_CONFIG_CONTENT", '{"mouse":false}')
+    runtime = OpenCodeInteractiveRuntime(
+        DEFAULT_CONFIG.runtimes["opencode-interactive"], tmp_path
+    )
+    assert runtime._runtime_env()["OPENCODE_CLI_CONFIG_CONTENT"] == '{"mouse":false}'

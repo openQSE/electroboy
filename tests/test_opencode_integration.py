@@ -44,8 +44,10 @@ def test_interactive_initial_prompt_is_a_flag_and_session_identity_is_returned(
 ):
     command = executable(
         tmp_path,
-        """import sys
-assert '--standalone' in sys.argv
+        """import os,sys
+assert sys.argv[1] == 'mini'
+assert os.getcwd() == os.path.dirname(sys.argv[0])
+assert '--standalone' not in sys.argv
 assert '--prompt' in sys.argv
 assert sys.argv[sys.argv.index('--prompt')+1] == 'Help me'
 assert sys.argv[sys.argv.index('--session')+1].startswith('ses_')
