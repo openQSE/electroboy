@@ -926,3 +926,28 @@ Run a full smoke check:
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
 ./electroboy --help
 ```
+
+### Agent harnesses
+
+The browser service reads `config/harness.yaml` under its state root
+(`ELECTROBOY_SERVICE_STATE_ROOT`, or the service root when unset). It creates a
+configuration with the standard Codex and OpenCode commands if the file is
+missing. Edit the lists to choose the executable commands available to agents:
+
+```yaml
+codex:
+  command:
+    - codex
+    - codex-ornl
+    - codex-atoz
+opencode:
+  command:
+    - opencode
+    - ai-opencode
+    - /opt/custom/bin/opencode-wrapper
+```
+
+The group determines the command interface. A command can be a name on the
+service's `PATH` or an absolute path. Only executable commands appear in the
+pickers; absolute paths display their final component. Each agent retains its
+own selection. Existing sessions retain their recorded provider and command.

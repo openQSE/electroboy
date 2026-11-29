@@ -544,7 +544,7 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
             )
             agent_binary = resume_agent_binary([service_record, catalog_record], agent_binary)
         selection = self.services.sessions.resolve_workspace_selection(
-            context_id, agent_binary,
+            context_id, agent_binary, [service_record, catalog_record] if resume_id else (),
         )
         if requested_session_id:
             existing = self._creative_session_from_request(

@@ -1,0 +1,9 @@
+codex:
+  command:
+    - codex
+    - codex-ornl
+    - codex-atoz
+opencode:
+  command:
+    - opencode
+    - ai-opencode

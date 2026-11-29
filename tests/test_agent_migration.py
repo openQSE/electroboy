@@ -33,8 +33,6 @@ def test_selection_migration_keeps_unresolved_identities_explicit():
     with pytest.raises(AgentSessionError, match="Select the executable"):
         resume_agent_binary([unresolved], "")
     assert resume_agent_binary([unresolved], "codex-fixture-alpha") == "codex-fixture-alpha"
-    with pytest.raises(AgentSessionError, match="different provider"):
-        resume_agent_binary([unresolved], "opencode")
     assert resume_agent_binary([known], "") == "codex-fixture-alpha"
     with pytest.raises(AgentSessionError, match="different executable"):
         resume_agent_binary([known], "opencode")

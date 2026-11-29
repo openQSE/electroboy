@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
@@ -10,7 +11,7 @@ from typing import Protocol, TypeVar
 from .agent_backend import AgentBackend, AgentSelection
 from .context import BrowserContext, ContextStore
 from .registry import WorkflowRegistry
-from .sessions import AgentSession
+from .sessions import AgentSession, AgentSessionError
 from .workspaces import WorkspaceRegistry
 
 ControllerT = TypeVar("ControllerT")
@@ -172,6 +173,7 @@ class SessionServices(Protocol):
 
     def resolve_workspace_selection(
         self, workspace_id: str, binary: str = "",
+        records: Iterable[dict[str, object] | None] = (),
     ) -> AgentSelection: ...
 
     def provider_history(
@@ -1073,6 +1075,7 @@ class RuntimeSessionServices:
 
     def resolve_workspace_selection(
         self, workspace_id: str, binary: str = "",
+        records: Iterable[dict[str, object] | None] = (),
     ) -> AgentSelection:
         with self.runtime.lock:
             context = self.runtime.context_store.require(workspace_id)
@@ -1080,7 +1083,27 @@ class RuntimeSessionServices:
             selected = binary or self.runtime.workspace_registry.agent_default(
                 workspace_id, self.runtime.agent_backend.binary,
             )
-            return self.runtime.agent_backend.resolve(selected, root)
+            if records and selected:
+                recorded = [
+                    r for r in records
+                    if r and (r.get("metadata") or r).get("provider_binary") == selected
+                ]
+                if recorded:
+                    return self.runtime.agent_backend.resolve_recorded(selected, recorded)
+            if not selected or (
+                not binary
+                and selected not in self.runtime.agent_backend.payload(root)["backends"]
+            ):
+                selected = str(self.runtime.agent_backend.payload(root)["backend"])
+            selection = self.runtime.agent_backend.resolve(selected, root)
+            for record in records:
+                if not record:
+                    continue
+                metadata = record.get("metadata") or record
+                provider = metadata.get("provider")
+                if provider and provider != selection.provider:
+                    raise AgentSessionError("Agent session uses a different provider.")
+            return selection
 
     def provider_history(
         self, root: Path, kind: str, scope_key: str = "", *, provider: str = ""

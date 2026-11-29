@@ -205,6 +205,10 @@ def test_service_persists_discovered_uuid_and_resumes_after_restart(
     )
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "wrong-home"))
     service = tmp_path / "service"
+    (service / "config").mkdir(parents=True)
+    (service / "config/harness.yaml").write_text(
+        "codex:\n  command: [codex-custom]\n"
+    )
     state = ServiceState(service)
     context_id = state.create_context()["context_id"]
     context_id = state.open_project(context_id, str(project))["context_id"]
@@ -267,6 +271,10 @@ def test_resume_uses_recorded_codex_wrapper_after_default_changes(tmp_path, monk
     else:
         remember_creative_session(service, summary, project_root=project,
                                   scope="general", scope_key="general")
+    (service / "config").mkdir(parents=True, exist_ok=True)
+    (service / "config/harness.yaml").write_text(
+        "codex:\n  command: [codex-fixture-alpha, codex-fixture-beta]\n"
+    )
     state = ServiceState(service)
     workspace = state.create_context(workflow_id=workflow)["context_id"]
     if workflow == "software":

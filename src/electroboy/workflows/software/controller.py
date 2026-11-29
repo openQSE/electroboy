@@ -249,7 +249,9 @@ class SoftwareWorkflowController(BoundWorkflowController):
                 command_root, stage, requested_provider_id,
             )
             agent_binary = resume_agent_binary([record], agent_binary)
-        selection = self.services.sessions.resolve_workspace_selection(context_id, agent_binary)
+        selection = self.services.sessions.resolve_workspace_selection(
+            context_id, agent_binary, [record] if requested_provider_id else (),
+        )
         if requested_provider_id:
             history_ids = {
                 str(entry.get("provider_session_id") or "")
@@ -505,7 +507,9 @@ class SoftwareWorkflowController(BoundWorkflowController):
                 self.services.files.state_root, command_root, requested_session_id,
             )
             agent_binary = resume_agent_binary([service_record, catalog_record], agent_binary)
-        selection = self.services.sessions.resolve_workspace_selection(context_id, agent_binary)
+        selection = self.services.sessions.resolve_workspace_selection(
+            context_id, agent_binary, [service_record, catalog_record] if requested_session_id else (),
+        )
         backend = selection.provider
         if backend == "opencode":
             with self.services.contexts.lock:

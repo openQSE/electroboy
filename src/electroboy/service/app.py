@@ -273,6 +273,7 @@ class ServiceState:
         self.agent_backend = AgentBackend(
             self.lock, self._backend_roots,
             Path(self.state_root or self.root).resolve() / ".electroboy/service/agent-backend.json",
+            Path(self.state_root or self.root).resolve() / "config/harness.yaml",
         )
         self.root = self.root.resolve()
         self.state_root = Path(self.state_root or self.root).resolve()

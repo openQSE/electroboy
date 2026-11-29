@@ -24,8 +24,18 @@ from electroboy.service.sessions import (
 )
 
 
-def selection():
-    return AgentBackend(threading.RLock(), lambda: [Path(".")])
+@pytest.fixture(autouse=True)
+def configured_test_harnesses(monkeypatch):
+    from electroboy.service import agent_backend
+    monkeypatch.setattr(agent_backend, "DEFAULT_HARNESSES", {
+        "codex": {"command": ["codex", "codex-fixture-alpha", "codex-fixture-beta",
+                               "codex-team-alpha", "codex-personal-test"]},
+        "opencode": {"command": ["opencode", "ai-opencode"]},
+    })
+
+
+def selection(tmp_path):
+    return AgentBackend(threading.RLock(), lambda: [tmp_path])
 
 
 def test_captured_selections_are_independent_of_later_default_changes(tmp_path):
@@ -45,7 +55,7 @@ def test_captured_selections_are_independent_of_later_default_changes(tmp_path):
 
 
 def test_captured_selection_requires_available_executable(tmp_path):
-    backend = selection()
+    backend = selection(tmp_path)
     with patch("shutil.which", return_value=None):
         with pytest.raises(AgentSessionError, match="unavailable"):
             backend.resolve("codex-fixture-alpha", tmp_path)
@@ -238,7 +248,8 @@ def test_creative_agents_capture_workspace_default_and_explicit_override(tmp_pat
     assert second.metadata["provider_binary"] == "opencode"
     assert first.metadata["provider"] == "codex"
     assert second.metadata["provider"] == "opencode"
-    assert services.workspace_backend_payload(workspace)["backend"] == "codex-fixture-beta"
+    with patch("shutil.which", side_effect=lambda name: f"/bin/{name}"):
+        assert services.workspace_backend_payload(workspace)["backend"] == "codex-fixture-beta"
 
 
 def test_software_agents_capture_workspace_default_and_explicit_override(tmp_path):
@@ -267,7 +278,8 @@ def test_software_agents_capture_workspace_default_and_explicit_override(tmp_pat
         services.set_workspace_backend(workspace, "codex-fixture-beta")
     assert first.metadata["provider_binary"] == "codex-fixture-alpha"
     assert second.metadata["provider_binary"] == "opencode"
-    assert services.workspace_backend_payload(workspace)["backend"] == "codex-fixture-beta"
+    with patch("shutil.which", side_effect=lambda name: f"/bin/{name}"):
+        assert services.workspace_backend_payload(workspace)["backend"] == "codex-fixture-beta"
 
 
 def test_software_stage_agent_captures_explicit_selection(tmp_path):
@@ -375,9 +387,9 @@ def test_stage_history_filters_codex_wrappers(tmp_path):
 
 
 
-def test_missing_executable_does_not_stop_agent():
+def test_missing_executable_does_not_stop_agent(tmp_path):
     session = AgentSession([sys.executable, "-c", "import time; time.sleep(60)"], ".")
-    backend = selection()
+    backend = selection(tmp_path)
     session.start()
     try:
         with (
@@ -437,7 +449,7 @@ def test_selected_backend_overrides_project_roles_and_reaches_tmux(tmp_path):
             runtime_for_role("code_review", tmp_path).config.adapter == "opencode_exec"
         )
     session = AgentSession(["fake"], tmp_path)
-    backend = selection()
+    backend = selection(tmp_path)
     with patch("shutil.which", return_value="/bin/true"):
         backend.prepare_selection(session, backend.resolve("codex", tmp_path))
     converted = TmuxAgentSession.from_agent_session(session)
@@ -580,94 +592,30 @@ def test_new_provider_does_not_resume_old_code_learner_slot(tmp_path):
 
 
 
-def test_backend_discovers_executable_codex_names_from_path(tmp_path, monkeypatch):
-    first, second = tmp_path / "first", tmp_path / "second"
-    first.mkdir()
-    second.mkdir()
-    for directory, name in (
-        (first, "codex"),
-        (first, "codex-lab"),
-        (first, "codex-duplicate"),
-        (second, "codex-duplicate"),
-        (second, "codexpert"),
-        (second, "codex-"),
-        (second, "codex-linux-sandbox"),
-        (second, "opencode"),
-    ):
-        executable = directory / name
-        executable.touch()
-        executable.chmod(0o755)
-    (first / "codex-disabled").touch(mode=0o644)
-    (first / "codex-directory").mkdir()
-    (first / "codex-linked").symlink_to(first / "codex-lab")
-    (first / "codex-broken").symlink_to(first / "missing")
-    invalid_directory = tmp_path / "ordinary-file"
-    invalid_directory.touch()
-    monkeypatch.setenv("PATH", os.pathsep.join(map(str, (
-        tmp_path / "missing", invalid_directory, first, second, first,
-    ))))
-    backend = AgentBackend(threading.RLock(), lambda: [tmp_path])
-    payload = backend.payload()
-    assert payload["backends"] == [
-        "codex", "codex-duplicate", "codex-lab", "codex-linked", "opencode",
-    ]
-    assert payload["availability"] == {
-        "codex": True, "codex-duplicate": True, "codex-lab": True,
-        "codex-linked": True, "opencode": True,
-    }
+def test_configured_commands_only_and_absolute_paths(tmp_path, monkeypatch):
+    from electroboy.service.agent_backend import load_harnesses
 
-    # Refresh discovery when executables appear or disappear in existing PATH dirs.
-    (first / "codex-lab").unlink()
-    (second / "codex-new").write_text("new executable")
-    (second / "codex-new").chmod(0o755)
-    assert backend.payload()["backends"] == [
-        "codex", "codex-duplicate", "codex-new", "opencode",
-    ]
-
-
-def test_backend_discovery_honors_empty_path_entries(tmp_path, monkeypatch):
-    executable = tmp_path / "codex-local"
-    executable.touch(mode=0o755)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("PATH", os.pathsep.join(("", str(tmp_path / "missing"))))
-    backend = AgentBackend(threading.RLock(), lambda: [tmp_path])
-    payload = backend.payload()
-    assert payload["backends"] == ["codex", "codex-local"]
-    assert payload["availability"]["codex-local"] is True
-    monkeypatch.setenv("PATH", "")
-    assert backend.payload()["backends"] == ["codex"]
-
-
-def test_saved_codex_wrapper_remains_visible_after_removal(tmp_path, monkeypatch):
-    executable = tmp_path / "codex-temporary"
-    executable.touch(mode=0o755)
+    command = tmp_path / "arbitrary-wrapper"
+    command.touch(mode=0o755)
+    ignored = tmp_path / "codex-unconfigured"
+    ignored.touch(mode=0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
-    path = tmp_path / "state" / "backend.json"
-    backend = AgentBackend(threading.RLock(), lambda: [tmp_path], path)
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"binary": "codex-temporary"}))
-    executable.unlink()
-
-    restored = AgentBackend(threading.RLock(), lambda: [tmp_path], path)
-    payload = restored.payload()
-    assert payload["backend"] == "codex-temporary"
-    assert payload["provider"] == "codex"
-    assert payload["backends"] == ["codex-temporary"]
-    assert payload["availability"]["codex-temporary"] is False
+    config = tmp_path / "harness.yaml"
+    config.write_text(f"codex:\n  command: [missing]\nopencode:\n  command: ['{command}']\n")
+    backend = AgentBackend(threading.RLock(), lambda: [tmp_path], config_path=config)
+    assert load_harnesses(config)[str(command)] == "opencode"
+    assert backend.payload()["backends"] == [str(command)]
+    assert backend.resolve(str(command), tmp_path).provider == "opencode"
+    command.unlink()
+    assert backend.payload()["backends"] == []
 
 
-@pytest.mark.parametrize("binary", [
-    "unrelated", "../codex-team", "codex-team/tool", "codex-", "codex-\0",
-    "codex-linux-sandbox",
-    ["codex-team"], {"name": "codex-team"}, None,
-])
-def test_invalid_saved_binary_falls_back_to_codex(tmp_path, binary):
-    path = tmp_path / "backend.json"
-    path.write_text(json.dumps({"binary": binary}))
-    backend = AgentBackend(threading.RLock(), lambda: [tmp_path], path)
-    assert backend.binary == "codex"
-    with pytest.raises(ValueError, match="Unknown backend binary"):
-        backend.resolve(binary, tmp_path)
+def test_duplicate_harness_is_rejected(tmp_path):
+    from electroboy.service.agent_backend import load_harnesses
+    config = tmp_path / "harness.yaml"
+    config.write_text("codex:\n  command: [same]\nopencode:\n  command: [same]\n")
+    with pytest.raises(ValueError, match="Duplicate"):
+        load_harnesses(config)
 
 
 @pytest.mark.parametrize("binary", ["codex-team-alpha", "codex-personal-test"])
@@ -765,3 +713,18 @@ def test_explicit_backend_ignores_inherited_wrapper(tmp_path, monkeypatch, provi
         runtime = runtime_for_role("code_review", tmp_path)
         assert runtime.config.command == DEFAULT_CONFIG.runtimes[provider].command
     assert TmuxAgentSession.from_agent_session(pipeline).environment == pipeline.environment
+
+
+def test_resume_preserves_recorded_provider_after_configuration_changes(tmp_path):
+    config = tmp_path / "config" / "harness.yaml"
+    config.parent.mkdir()
+    config.write_text("opencode:\n  command: [wrapper]\n")
+    executable = tmp_path / "wrapper"
+    executable.touch(mode=0o755)
+    backend = AgentBackend(threading.RLock(), lambda: [tmp_path], config_path=config)
+    record = {"provider": "opencode", "provider_binary": str(executable)}
+    config.write_text(f"codex:\n  command: ['{executable}']\n")
+    assert backend.resolve(str(executable), tmp_path).provider == "codex"
+    assert backend.resolve_recorded(str(executable), [record]).provider == "opencode"
+    config.write_text("codex:\n  command: []\n")
+    assert backend.resolve_recorded(str(executable), [record]).binary == str(executable)
