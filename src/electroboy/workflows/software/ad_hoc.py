@@ -265,6 +265,49 @@ def remember_ad_hoc_session(
         return entry
 
 
+def ad_hoc_catalog_tree(
+    service_root: Path, project_root: Path, session_ids: set[str]
+) -> list[dict[str, object]]:
+    """Read catalog links for a provider tree without concealing corruption."""
+    with _CATALOG_LOCK:
+        path = _catalog_path(service_root)
+        if not path.exists():
+            return []
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("sessions"), list
+            ):
+                raise ValueError("invalid ad-hoc catalog")
+        except (OSError, ValueError) as error:
+            raise AgentSessionError(f"Cannot read ad-hoc catalog: {error}") from error
+        return [
+            dict(entry)
+            for entry in payload["sessions"]
+            if isinstance(entry, dict)
+            and _entry_project_root(entry) == project_root.resolve()
+            and entry.get("provider_session_id") in session_ids
+        ]
+
+
+def remove_ad_hoc_catalog_sessions(
+    service_root: Path, project_root: Path, session_ids: set[str], binary: str
+) -> None:
+    """Remove only the selected project's entries for one configured harness."""
+    with _CATALOG_LOCK:
+        catalog = _load_catalog(service_root)
+        catalog["sessions"] = [
+            entry
+            for entry in catalog["sessions"]
+            if not (
+                _entry_project_root(entry) == project_root.resolve()
+                and entry.get("provider_session_id") in session_ids
+                and entry.get("provider_binary") == binary
+            )
+        ]
+        _save_catalog(service_root, catalog)
+
+
 def rename_ad_hoc_session_title(
     service_root: Path,
     *,

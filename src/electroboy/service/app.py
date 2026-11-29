@@ -1683,6 +1683,81 @@ class ServiceState:
             "sessions": sessions,
         }
 
+    def session_transcript_exists(self, session_id: str) -> bool:
+        """Check the service-owned transcript path for an existing session ID."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session_id):
+            raise AgentSessionError("Invalid service session identifier.")
+        path = _service_session_transcript_path(self.state_root, session_id)
+        return path.exists() or path.is_symlink()
+
+    def validate_completed_session_records(self, session_ids: list[str]) -> None:
+        """Verify inactive records and transcript ownership before deletion."""
+        ids = set(session_ids)
+        if any(
+            not isinstance(value, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value)
+            for value in ids
+        ):
+            raise AgentSessionError("Invalid service session identifier.")
+        with self.lock:
+            record_path = _service_session_records_path(self.state_root)
+            if record_path.exists():
+                try:
+                    raw = json.loads(record_path.read_text(encoding="utf-8"))
+                    if not isinstance(raw, dict) or not isinstance(
+                        raw.get("sessions"), list
+                    ):
+                        raise ValueError("invalid session records")
+                except (OSError, ValueError) as error:
+                    raise AgentSessionError(
+                        f"Cannot read session records: {error}"
+                    ) from error
+            records = _load_service_session_records(self.state_root)
+            selected = [
+                entry
+                for entry in records["sessions"]
+                if isinstance(entry, dict) and entry.get("session_id") in ids
+            ]
+            for context in self.contexts.values():
+                for session in self._context_process_sessions_locked(context):
+                    if session.session_id in ids and session.is_active():
+                        raise AgentSessionError("A session is still running.")
+            for record in selected:
+                if record.get("status") == "running":
+                    raise AgentSessionError("A recorded session is still running.")
+                expected = _service_session_transcript_path(
+                    self.state_root, record["session_id"]
+                )
+                recorded = record.get("transcript_path")
+                if recorded and Path(str(recorded)).absolute() != expected.absolute():
+                    raise AgentSessionError("Session transcript path is unexpected.")
+
+    def purge_completed_session_records(self, session_ids: list[str]) -> None:
+        """Remove inactive service records and their owned transcript files."""
+        ids = set(session_ids)
+        with self.lock:
+            self.validate_completed_session_records(session_ids)
+            if not ids:
+                return
+            records = _load_service_session_records(self.state_root)
+            for session_id in ids:
+                _service_session_transcript_path(self.state_root, session_id).unlink(
+                    missing_ok=True
+                )
+            records["sessions"] = [
+                entry
+                for entry in records["sessions"]
+                if not isinstance(entry, dict) or entry.get("session_id") not in ids
+            ]
+            _save_service_session_records(self.state_root, records)
+            for context in self.contexts.values():
+                matches = [
+                    session
+                    for session in self._context_process_sessions_locked(context)
+                    if session.session_id in ids
+                ]
+                self._clear_sessions_locked(context, matches)
+
     def select_session(self, context_id: str, session_id: str) -> dict[str, object]:
         with self.lock:
             context = self._context_locked(context_id)
@@ -2102,7 +2177,9 @@ class ServiceState:
             for stage, stage_session in list(context.stage_sessions.items()):
                 if stage_session is session:
                     context.stage_sessions.pop(stage, None)
-            for key, documentation_session in list(context.documentation_sessions.items()):
+            for key, documentation_session in list(
+                context.documentation_sessions.items()
+            ):
                 if documentation_session is session:
                     context.documentation_sessions.pop(key, None)
             for key, creative_session in list(context.creative_sessions.items()):
@@ -2116,9 +2193,7 @@ class ServiceState:
             for key, ad_hoc_session in list(context.ad_hoc_sessions.items()):
                 if ad_hoc_session is session:
                     context.ad_hoc_sessions.pop(key, None)
-            for shell_id, shell_session in list(
-                context.project_shell_sessions.items()
-            ):
+            for shell_id, shell_session in list(context.project_shell_sessions.items()):
                 if shell_session is session:
                     context.project_shell_sessions.pop(shell_id, None)
             session_id = getattr(session, "session_id", None)
@@ -2192,9 +2267,11 @@ class ServiceState:
                 if self.workflow_registry is not None and context.workflow_id
                 else None
             )
-            stage_ids = {
-                stage.id for stage in workflow.stages
-            } if workflow is not None else set()
+            stage_ids = (
+                {stage.id for stage in workflow.stages}
+                if workflow is not None
+                else set()
+            )
             if session.kind in stage_ids:
                 context.stage_sessions[session.kind] = session
             else:
@@ -2245,7 +2322,9 @@ class ServiceState:
         for session in self._context_sessions_locked(context):
             if not session.is_active():
                 continue
-            overlap = sorted(frozenset(getattr(session, "lock_names", ())).intersection(lock_names))
+            overlap = sorted(
+                frozenset(getattr(session, "lock_names", ())).intersection(lock_names)
+            )
             if overlap:
                 raise AgentSessionError(
                     f"{session.label} is already using {', '.join(overlap)}"
@@ -2445,9 +2524,7 @@ def health_payload(
 
 def splash_image_bytes(resource: str = SPLASH_IMAGE_RESOURCE) -> bytes:
     return (
-        resources.files(SPLASH_IMAGE_PACKAGE)
-        .joinpath("assets", resource)
-        .read_bytes()
+        resources.files(SPLASH_IMAGE_PACKAGE).joinpath("assets", resource).read_bytes()
     )
 
 
@@ -2472,7 +2549,9 @@ def project_payload(
     )
     documentation_running = bool(
         active_root
-        and any(session.is_active() for session in context.documentation_sessions.values())
+        and any(
+            session.is_active() for session in context.documentation_sessions.values()
+        )
     )
     creative_running = bool(
         active_root
@@ -2485,8 +2564,7 @@ def project_payload(
     project_shell_running = bool(
         active_root
         and any(
-            session.is_active()
-            for session in context.project_shell_sessions.values()
+            session.is_active() for session in context.project_shell_sessions.values()
         )
     )
     workflow_stage = context.workflow_stage or "project"
@@ -2737,11 +2815,7 @@ def _limited_session_replay_events(
         if limit > 0 and len(kept_reversed) >= limit:
             break
         event_chars = _session_replay_event_chars(event)
-        if (
-            char_limit > 0
-            and kept_reversed
-            and kept_chars + event_chars > char_limit
-        ):
+        if char_limit > 0 and kept_reversed and kept_chars + event_chars > char_limit:
             break
         kept_reversed.append(event)
         kept_chars += event_chars
@@ -2924,9 +2998,8 @@ def _handler_for(
 ) -> type[BaseHTTPRequestHandler]:
     route_services = build_service_services(
         state,
-        config.workflow_registry or build_workflow_registry(
-            config.module_registry or build_module_registry()
-        ),
+        config.workflow_registry
+        or build_workflow_registry(config.module_registry or build_module_registry()),
     )
     route_dispatcher = build_route_dispatcher(
         config.module_registry or build_module_registry(),
@@ -2977,7 +3050,8 @@ def _handler_for(
             query_keys = sorted(
                 key
                 for key in params
-                if key not in {
+                if key
+                not in {
                     "lease_token",
                     "telemetry_page_id",
                     "telemetry_tab_id",
@@ -2986,15 +3060,9 @@ def _handler_for(
             payload = {
                 "reason": "http-response",
                 "page_id": page_id,
-                "tab_id": str(
-                    (params.get("telemetry_tab_id") or [""])[0]
-                ),
+                "tab_id": str((params.get("telemetry_tab_id") or [""])[0]),
                 "workspace_id": str(
-                    (
-                        params.get("workspace_id")
-                        or params.get("context_id")
-                        or [""]
-                    )[0]
+                    (params.get("workspace_id") or params.get("context_id") or [""])[0]
                 ),
                 "request": {
                     "method": method,
@@ -3257,11 +3325,7 @@ def _handler_for(
             ):
                 params = parse_qs(query)
                 requested_workspace = str(
-                    (
-                        params.get("workspace_id")
-                        or params.get("context_id")
-                        or [""]
-                    )[0]
+                    (params.get("workspace_id") or params.get("context_id") or [""])[0]
                 )
                 try:
                     if requested_workspace != workspace_id:
@@ -3305,9 +3369,7 @@ def _handler_for(
                     self,
                     endpoint,
                     set_cookie=set_cookie,
-                    egress_mode=state.ide_service.proxy_egress_mode(
-                        workspace_id
-                    ),
+                    egress_mode=state.ide_service.proxy_egress_mode(workspace_id),
                     report_uri=report_path,
                 )
             except Exception as error:
@@ -3605,9 +3667,7 @@ def _handler_for(
                             if issue_key in emitted_issues:
                                 continue
                             issue_payload = json.dumps(issue, sort_keys=True)
-                            self.wfile.write(
-                                f"id: {event_id}\n".encode("utf-8")
-                            )
+                            self.wfile.write(f"id: {event_id}\n".encode("utf-8"))
                             self.wfile.write(b"event: progress-issue\n")
                             self.wfile.write(
                                 f"data: {issue_payload}\n\n".encode("utf-8")

@@ -2736,3 +2736,77 @@ def test_browser_shell_has_clean_empty_workflow_state(tmp_path: Path) -> None:
     assert "No workflows are installed or enabled." in completed.stdout
     assert 'data-stage="requirements"' not in completed.stdout
     assert 'class="creative-binder"' not in completed.stdout
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_software_ad_hoc_clear_dialog_selects_sessions() -> None:
+    asset = Path(__file__).resolve().parents[1] / "src/electroboy/workflows/software/assets/frontend.js"
+    script = r"""
+const source = require('fs').readFileSync(process.argv[1], 'utf8');
+const code = source.slice(source.indexOf('    async function chooseAdHocSession('),
+  source.indexOf('    async function startAdHocAgent(', source.indexOf('    async function chooseAdHocSession(')));
+const element = () => ({disabled: false, hidden: false, checked: false, value: '', dataset: {},
+  append() {}, set innerHTML(value) {}, querySelector() { return this.input ||= element(); }});
+const fields = {};
+const dialog = {open: false, querySelector(selector) { return fields[selector] ||= element(); },
+  showModal() { this.open = true; }, close() { this.open = false; }};
+const clearFields = {};
+const clearDialog = {open: false, querySelector(selector) { return clearFields[selector] ||= element(); },
+  showModal() { this.open = true; }, close() { this.open = false; }};
+const clearList = clearDialog.querySelector('.ad-hoc-clear-list');
+clearList.replaceChildren = (...children) => { clearList.children = children; };
+clearList.querySelectorAll = (selector) => (clearList.children || []).map(child => child.input)
+  .filter(input => !selector.includes(':checked') || input.checked);
+const list = dialog.querySelector('.ad-hoc-session-list');
+list.replaceChildren = () => {};
+const agentSelect = {value: 'ai-opencode', disabled: false};
+let sessions = ['ses_one', 'ses_two', 'ses_three'].map(id => ({provider_session_id: id}));
+const requests = [];
+const runtimeApi = {getState: () => ({contextId: 'workspace'})};
+const contextUrl = path => path;
+const ensureAdHocSessionDialog = () => dialog;
+const ensureAdHocClearDialog = () => clearDialog;
+const adHocSessionOption = session => ({input: {...element(), value: session.provider_session_id},
+  querySelector() { return this.input; }});
+global.document = {createElement: element};
+global.window = {ElectroBoyAgentPaneTools: {configureAgentChoice: async () => agentSelect}};
+global.fetch = async (url, options = {}) => {
+  if (options.method === 'POST') {
+    const body = JSON.parse(options.body); requests.push(body);
+    sessions = sessions.filter(session => !body.session_ids.includes(session.provider_session_id));
+    return {ok: true, json: async () => ({cleared: body.session_ids, failed: []})};
+  }
+  return {ok: true, json: async () => ({sessions})};
+};
+eval(code);
+const tick = () => new Promise(resolve => setImmediate(resolve));
+(async () => {
+  const choice = chooseAdHocSession();
+  await tick();
+  fields['.ad-hoc-clear-open'].onclick();
+  if (!clearDialog.open || !dialog.open) throw Error('clear dialog was not opened separately');
+  const confirm = clearFields['.ad-hoc-clear-confirm'];
+  const deleteBox = clearFields['.ad-hoc-delete-history'];
+  if (!confirm.disabled || deleteBox.checked) throw Error('unsafe defaults');
+  clearList.children[1].input.checked = true;
+  clearList.onchange();
+  await confirm.onclick();
+  if (JSON.stringify(requests[0].session_ids) !== JSON.stringify(['ses_two']) || requests[0].delete_history)
+    throw Error('individual selection failed');
+  fields['.ad-hoc-clear-open'].onclick();
+  clearFields['.ad-hoc-clear-select-all'].onclick();
+  deleteBox.checked = true;
+  deleteBox.onchange();
+  if (clearFields['.ad-hoc-delete-warning'].hidden) throw Error('missing deletion warning');
+  await confirm.onclick();
+  if (JSON.stringify(requests[1].session_ids) !== JSON.stringify(['ses_one', 'ses_three']) || !requests[1].delete_history)
+    throw Error('select all or deletion option failed');
+  fields['.ad-hoc-session-cancel'].onclick();
+  await choice;
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    completed = subprocess.run(
+        [str(NODE), "-e", script, str(asset)], capture_output=True, text=True,
+        timeout=10, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr

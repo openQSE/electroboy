@@ -176,6 +176,14 @@ class SessionServices(Protocol):
         records: Iterable[dict[str, object] | None] = (),
     ) -> AgentSelection: ...
 
+    def all_records(self) -> list[dict[str, object]]: ...
+
+    def transcript_exists(self, session_id: str) -> bool: ...
+
+    def validate_completed_records(self, session_ids: list[str]) -> None: ...
+
+    def purge_completed_records(self, session_ids: list[str]) -> None: ...
+
     def provider_history(
         self, root: Path, kind: str, scope_key: str = "", *, provider: str = ""
     ) -> list[dict[str, object]]: ...
@@ -557,6 +565,12 @@ class ServiceRuntimeBackend(Protocol):
     def session_payload(self, context_id: str) -> dict[str, object]: ...
 
     def session_registry_payload(self) -> dict[str, object]: ...
+
+    def session_transcript_exists(self, session_id: str) -> bool: ...
+
+    def validate_completed_session_records(self, session_ids: list[str]) -> None: ...
+
+    def purge_completed_session_records(self, session_ids: list[str]) -> None: ...
 
     def select_session(
         self,
@@ -1104,6 +1118,18 @@ class RuntimeSessionServices:
                 if provider and provider != selection.provider:
                     raise AgentSessionError("Agent session uses a different provider.")
             return selection
+
+    def all_records(self) -> list[dict[str, object]]:
+        return self.runtime.session_registry_payload().get("sessions", [])
+
+    def transcript_exists(self, session_id: str) -> bool:
+        return self.runtime.session_transcript_exists(session_id)
+
+    def validate_completed_records(self, session_ids: list[str]) -> None:
+        self.runtime.validate_completed_session_records(session_ids)
+
+    def purge_completed_records(self, session_ids: list[str]) -> None:
+        self.runtime.purge_completed_session_records(session_ids)
 
     def provider_history(
         self, root: Path, kind: str, scope_key: str = "", *, provider: str = ""

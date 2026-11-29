@@ -246,11 +246,37 @@ def _ad_hoc_sessions(request: RouteRequest) -> ServiceResponse:
     )
 
 
+def _clear_ad_hoc_sessions(request: RouteRequest) -> ServiceResponse:
+    try:
+        if not request.params.get("workspace_id") or not request.workspace_id:
+            raise ValueError("A workspace lease is required.")
+        request.services.workspaces.validate(
+            request.workspace_id,
+            request.connection_id,
+            request.lease_token,
+        )
+        payload = request.body()
+        binary = payload.get("agent_binary")
+        if not isinstance(binary, str) or not binary:
+            raise ValueError("Select an agent before clearing history.")
+        return JsonResponse(
+            _controller(request).clear_ad_hoc_sessions(
+                request.context_id,
+                binary,
+                payload.get("session_ids"),
+                payload.get("delete_history"),
+            )
+        )
+    except Exception as error:
+        return _error(error)
+
+
 def _stage_sessions(request: RouteRequest) -> ServiceResponse:
     stage = str((request.params.get("stage") or [""])[0])
     return _workflow_action(
         lambda: _controller(request).stage_sessions(
-            request.context_id, stage,
+            request.context_id,
+            stage,
             str((request.params.get("agent_binary") or [""])[0]),
         )
     )
@@ -285,9 +311,7 @@ def _requirements_start(request: RouteRequest) -> ServiceResponse:
 def _requirements_restart(request: RouteRequest) -> ServiceResponse:
     return _agent_started(
         request,
-        lambda: _controller(request).restart_requirements_agent(
-            request.context_id
-        ),
+        lambda: _controller(request).restart_requirements_agent(request.context_id),
         "requirements agent",
         restarted=True,
     )
@@ -318,9 +342,7 @@ def _design_restart(request: RouteRequest) -> ServiceResponse:
 def _design_review_start(request: RouteRequest) -> ServiceResponse:
     return _agent_started(
         request,
-        lambda: _controller(request).start_design_review_agent(
-            request.context_id
-        ),
+        lambda: _controller(request).start_design_review_agent(request.context_id),
         "design review",
     )
 
@@ -342,9 +364,7 @@ def _design_review_start_interactive(request: RouteRequest) -> ServiceResponse:
 def _design_review_restart(request: RouteRequest) -> ServiceResponse:
     return _agent_started(
         request,
-        lambda: _controller(request).restart_design_review_agent(
-            request.context_id
-        ),
+        lambda: _controller(request).restart_design_review_agent(request.context_id),
         "design review",
         restarted=True,
     )
@@ -498,9 +518,7 @@ def _design_review_resize(request: RouteRequest) -> ServiceResponse:
 
 def _requirements_complete(request: RouteRequest) -> ServiceResponse:
     return _workflow_action(
-        lambda: _controller(request).complete_requirements_agent(
-            request.context_id
-        )
+        lambda: _controller(request).complete_requirements_agent(request.context_id)
     )
 
 
@@ -533,9 +551,7 @@ def _design_review_stop(request: RouteRequest) -> ServiceResponse:
 
 def _design_review_complete(request: RouteRequest) -> ServiceResponse:
     return _workflow_action(
-        lambda: _controller(request).complete_design_review_agent(
-            request.context_id
-        )
+        lambda: _controller(request).complete_design_review_agent(request.context_id)
     )
 
 
@@ -580,9 +596,7 @@ def _generic_stage_handler(stage: str, action: str) -> RouteHandler:
                     status = "started" if started else "running"
                 return JsonResponse(
                     {
-                        **request.services.contexts.project_payload(
-                            request.context_id
-                        ),
+                        **request.services.contexts.project_payload(request.context_id),
                         "status": status,
                         "command": session.command,
                         "session_id": session.session_id,
@@ -655,6 +669,7 @@ ROUTES = (
     _route("POST", "/api/work-items/bugs", "start_bug"),
     _route("POST", "/api/work-items/bugs/switch", "switch_bug"),
     _route("GET", "/api/agents/ad-hoc/sessions", "ad_hoc_sessions"),
+    _route("POST", "/api/agents/ad-hoc/sessions/clear", "clear_ad_hoc_sessions"),
     _route("GET", "/api/agents/stage-sessions", "stage_sessions"),
     _route("POST", "/api/agents/ad-hoc/start", "ad_hoc_start"),
     _route("POST", "/api/agents/requirements/start", "requirements_start"),
@@ -723,6 +738,7 @@ HANDLERS: dict[str, RouteHandler] = {
     "start_bug": _start_bug,
     "switch_bug": _switch_bug,
     "ad_hoc_sessions": _ad_hoc_sessions,
+    "clear_ad_hoc_sessions": _clear_ad_hoc_sessions,
     "stage_sessions": _stage_sessions,
     "ad_hoc_start": _ad_hoc_start,
     "requirements_start": _requirements_start,

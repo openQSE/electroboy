@@ -32,12 +32,18 @@ from electroboy.service.workflow_controller import BoundWorkflowController
 from electroboy.service.agent_backend import AgentSelection, resume_agent_binary
 from electroboy.state_store import StateError, StateStore
 
+from .ad_hoc_history import HiddenAdHocHistory
+from .ad_hoc_provider import (
+    ProviderSessionMissing, codex_tree_and_delete, delete_opencode, opencode_tree,
+)
 from .ad_hoc import (
     ad_hoc_agent_command,
+    ad_hoc_catalog_tree,
     ad_hoc_session_history,
     create_codex_ad_hoc_session,
     recorded_agent_session,
     remember_ad_hoc_session,
+    remove_ad_hoc_catalog_sessions,
     resumable_ad_hoc_session,
     upgrade_agent_history,
 )
@@ -443,27 +449,277 @@ class SoftwareWorkflowController(BoundWorkflowController):
                 provider_id = provider_id.strip().lower()
                 if provider_id and session.is_active():
                     running_provider_session_ids.add(provider_id)
-        selection = self.services.sessions.resolve_workspace_selection(context_id, agent_binary)
-        return {
-            "project_root": str(command_root),
-            "sessions": [
-                session
-                for session in (
-                    ad_hoc_session_history(
-                        self.services.files.state_root,
-                        command_root,
-                        executable=selection.executable,
-                        agent_binary=selection.binary,
-                    )
-                    if selection.provider == "codex"
-                    else self.services.sessions.provider_history(
-                        command_root, "ad-hoc", provider=selection.provider,
-                    )
-                )
-                if str(session.get("provider_session_id") or "").strip().lower()
-                not in running_provider_session_ids
-            ],
+        selection = self.services.sessions.resolve_workspace_selection(
+            context_id, agent_binary
+        )
+        with self.services.contexts.lock:
+            store = HiddenAdHocHistory(self.services.files.state_root)
+            hidden = store.hidden(command_root, selection.provider, selection.binary)
+            pending = store.pending(command_root, selection.provider, selection.binary)
+        entries = (
+            ad_hoc_session_history(
+                self.services.files.state_root,
+                command_root,
+                executable=selection.executable,
+                agent_binary=selection.binary,
+            )
+            if selection.provider == "codex"
+            else self.services.sessions.provider_history(
+                command_root,
+                "ad-hoc",
+                provider=selection.provider,
+            )
+        )
+        sessions = [
+            entry
+            for entry in entries
+            if str(entry.get("provider_session_id") or "").strip().lower()
+            not in running_provider_session_ids
+            and str(entry.get("provider_session_id") or "") not in hidden
+            and (
+                not entry.get("provider_binary")
+                or entry.get("provider_binary") == selection.binary
+            )
+        ]
+        existing = {
+            str(entry.get("provider_session_id") or ""): entry for entry in sessions
         }
+        for item in pending:
+            if item.get("session_id") in running_provider_session_ids:
+                continue
+            if item.get("session_id") in existing:
+                existing[item["session_id"]]["deletion_pending"] = True
+            else:
+                sessions.append(
+                    {
+                        "provider_session_id": item["session_id"],
+                        "provider_binary": selection.binary,
+                        "provider_executable": item.get("executable", ""),
+                        "title": item.get("title") or "Incomplete deletion",
+                        "deletion_pending": True,
+                    }
+                )
+        return {"project_root": str(command_root), "sessions": sessions}
+
+    def clear_ad_hoc_sessions(
+        self,
+        context_id: str,
+        binary: str,
+        session_ids: list[str],
+        delete_history: bool,
+    ) -> dict[str, object]:
+        """Clear only the validated history currently shown for one harness."""
+        if not isinstance(delete_history, bool):
+            raise AgentSessionError("Delete history must be true or false.")
+        if (
+            not isinstance(session_ids, list)
+            or not session_ids
+            or len(session_ids) > 500
+            or any(not isinstance(x, str) or not x or len(x) > 200 for x in session_ids)
+            or len(set(session_ids)) != len(session_ids)
+        ):
+            raise AgentSessionError("Invalid session selection.")
+        with self.services.contexts.lock:
+            context = self.services.contexts.require(context_id)
+            root = self.services.contexts.command_root(context)
+            if root is None:
+                raise AgentSessionError("activate a project first")
+            selection = self.services.sessions.resolve_workspace_selection(
+                context_id, binary
+            )
+            shown = self.ad_hoc_sessions(context_id, selection.binary)["sessions"]
+            by_id = {str(item.get("provider_session_id") or ""): item for item in shown}
+            if any(ident not in by_id for ident in session_ids):
+                raise AgentSessionError(
+                    "Session history changed; refresh and try again."
+                )
+            for item in self.services.sessions.all_records():
+                meta = item.get("metadata") or {}
+                if (
+                    isinstance(meta, dict)
+                    and item.get("status") == "running"
+                    and meta.get("provider") == selection.provider
+                    and str(meta.get("provider_session_id") or "") in session_ids
+                ):
+                    raise AgentSessionError("A selected session is still running.")
+            store = HiddenAdHocHistory(self.services.files.state_root)
+            pending = {
+                item["session_id"]: item
+                for item in store.pending(root, selection.provider, selection.binary)
+            }
+            if not delete_history:
+                if any(ident in pending for ident in session_ids):
+                    raise AgentSessionError(
+                        "An incomplete deletion must be retried with Delete history selected."
+                    )
+                store.hide(root, selection.provider, selection.binary, session_ids)
+                return {"cleared": session_ids, "failed": []}
+
+            cleared, failed = [], []
+            covered: set[str] = set()
+            for ident in session_ids:
+                if ident in covered:
+                    cleared.append(ident)
+                    continue
+                entry = by_id[ident]
+                try:
+                    saved = pending.get(ident)
+                    if saved and saved.get("executable") != selection.executable:
+                        raise AgentSessionError(
+                            "The recorded harness executable has changed."
+                        )
+                    if not saved:
+                        recorded = entry.get("provider_executable")
+                        if (
+                            entry.get("provider_binary") != selection.binary
+                            or not recorded
+                            or Path(str(recorded)).resolve()
+                            != Path(selection.executable).resolve()
+                        ):
+                            raise AgentSessionError(
+                                "The original harness identity cannot be verified."
+                            )
+                    record = saved or {
+                        **store.key(root, selection.provider, selection.binary, ident),
+                        "executable": selection.executable,
+                        "title": str(
+                            entry.get("title") or entry.get("name") or "Ad-hoc session"
+                        ),
+                        "provider_deleted": False,
+                    }
+
+                    def related(tree: set[str]) -> list[str]:
+                        result = []
+                        for item in self.services.sessions.all_records():
+                            meta = item.get("metadata") or {}
+                            if (
+                                not isinstance(meta, dict)
+                                or meta.get("provider") != selection.provider
+                            ):
+                                continue
+                            if str(meta.get("provider_session_id") or "") not in tree:
+                                continue
+                            if (
+                                item.get("status") == "running"
+                                or item.get("kind") != "ad-hoc"
+                                or Path(str(item.get("cwd") or ".")).resolve()
+                                != root.resolve()
+                                or meta.get("provider_binary") != selection.binary
+                                or not meta.get("provider_executable")
+                                or Path(str(meta["provider_executable"])).resolve()
+                                != Path(selection.executable).resolve()
+                            ):
+                                raise AgentSessionError(
+                                    "A related session is running or belongs to another scope or harness."
+                                )
+                            result.append(str(item["session_id"]))
+                        if selection.provider == "codex":
+                            catalog = ad_hoc_catalog_tree(
+                                self.services.files.state_root, root, tree
+                            )
+                            all_records = {
+                                str(item.get("session_id") or ""): item
+                                for item in self.services.sessions.all_records()
+                            }
+                            for item in catalog:
+                                recorded_path = item.get("provider_executable")
+                                if (
+                                    item.get("provider_binary") != selection.binary
+                                    or not recorded_path
+                                    or Path(str(recorded_path)).resolve()
+                                    != Path(selection.executable).resolve()
+                                ):
+                                    raise AgentSessionError(
+                                        "A related catalog entry belongs to another or unknown harness."
+                                    )
+                                local_id = str(item.get("electroboy_session_id") or "")
+                                if local_id and local_id not in result:
+                                    if local_id in all_records:
+                                        raise AgentSessionError(
+                                            "A related session record has a different scope."
+                                        )
+                                    result.append(local_id)
+                        return result
+
+                    def prepare(tree: set[str]) -> None:
+                        record["tree"] = sorted(tree)
+                        record["record_ids"] = related(tree)
+                        self.services.sessions.validate_completed_records(
+                            record["record_ids"]
+                        )
+                        store.set_pending(record)
+
+                    if not record.get("provider_deleted"):
+                        try:
+                            if selection.provider == "codex":
+                                protected = set()
+                                for item in self.services.sessions.all_records():
+                                    meta = item.get("metadata") or {}
+                                    if (
+                                        not isinstance(meta, dict)
+                                        or meta.get("provider") != "codex"
+                                    ):
+                                        continue
+                                    if (
+                                        item.get("status") == "running"
+                                        or item.get("kind") != "ad-hoc"
+                                        or Path(str(item.get("cwd") or ".")).resolve()
+                                        != root.resolve()
+                                        or meta.get("provider_binary")
+                                        != selection.binary
+                                    ):
+                                        protected.add(
+                                            str(meta.get("provider_session_id") or "")
+                                        )
+                                codex_tree_and_delete(
+                                    selection.executable,
+                                    root,
+                                    ident,
+                                    protected,
+                                    prepare,
+                                )
+                            else:
+                                tree = opencode_tree(selection.executable, root, ident)
+                                prepare(tree)
+                                delete_opencode(selection.executable, root, ident)
+                        except ProviderSessionMissing:
+                            if not saved or not saved.get("tree"):
+                                raise
+                        record["provider_deleted"] = True
+                        store.set_pending(record)
+                    tree = set(record.get("tree") or [])
+                    if not tree or ident not in tree:
+                        raise AgentSessionError(
+                            "Deletion recovery record is incomplete."
+                        )
+                    record_ids = related(tree)
+                    saved_ids = set(record.get("record_ids") or [])
+                    current_ids = {
+                        str(item.get("session_id") or "")
+                        for item in self.services.sessions.all_records()
+                    }
+                    for missing in saved_ids - set(record_ids):
+                        if (
+                            missing in current_ids
+                            or self.services.sessions.transcript_exists(missing)
+                        ):
+                            raise AgentSessionError(
+                                "A related transcript can no longer be verified for deletion."
+                            )
+                    self.services.sessions.purge_completed_records(record_ids)
+                    if selection.provider == "codex":
+                        remove_ad_hoc_catalog_sessions(
+                            self.services.files.state_root,
+                            root,
+                            tree,
+                            selection.binary,
+                        )
+                    store.finish(root, selection.provider, selection.binary, ident)
+                    covered.update(tree)
+                    cleared.append(ident)
+                except (AgentSessionError, OSError, ValueError) as error:
+                    failed.append({"session_id": ident, "error": str(error)})
+            return {"cleared": cleared, "failed": failed}
 
     def start_ad_hoc_agent(
         self,
@@ -484,13 +740,19 @@ class SoftwareWorkflowController(BoundWorkflowController):
             if requested_session_id:
                 for session in context.ad_hoc_sessions.values():
                     metadata = getattr(session, "metadata", {}) or {}
-                    provider_id = str(
-                        metadata.get("provider_session_id") or ""
-                    ).strip().lower()
+                    provider_id = (
+                        str(metadata.get("provider_session_id") or "").strip().lower()
+                    )
                     if provider_id == requested_session_id and session.is_active():
                         existing_binary = str(metadata.get("provider_binary") or "")
-                        if agent_binary and existing_binary and agent_binary != existing_binary:
-                            raise AgentSessionError("Agent session uses a different executable.")
+                        if (
+                            agent_binary
+                            and existing_binary
+                            and agent_binary != existing_binary
+                        ):
+                            raise AgentSessionError(
+                                "Agent session uses a different executable."
+                            )
                         if agent_binary and not existing_binary:
                             resume_agent_binary([metadata], agent_binary)
                         if requested_name:
@@ -501,14 +763,22 @@ class SoftwareWorkflowController(BoundWorkflowController):
 
         if requested_session_id:
             service_record = self.services.sessions.resume_record(
-                command_root, "ad-hoc", requested_session_id,
+                command_root,
+                "ad-hoc",
+                requested_session_id,
             )
             catalog_record = recorded_agent_session(
-                self.services.files.state_root, command_root, requested_session_id,
+                self.services.files.state_root,
+                command_root,
+                requested_session_id,
             )
-            agent_binary = resume_agent_binary([service_record, catalog_record], agent_binary)
+            agent_binary = resume_agent_binary(
+                [service_record, catalog_record], agent_binary
+            )
         selection = self.services.sessions.resolve_workspace_selection(
-            context_id, agent_binary, [service_record, catalog_record] if requested_session_id else (),
+            context_id,
+            agent_binary,
+            [service_record, catalog_record] if requested_session_id else (),
         )
         backend = selection.provider
         if backend == "opencode":
@@ -547,6 +817,13 @@ class SoftwareWorkflowController(BoundWorkflowController):
                 context.ad_hoc_sessions[session.session_id] = session
                 context.selected_session_id = session.session_id
                 self.services.sessions.record(context, session)
+                if requested_session_id:
+                    HiddenAdHocHistory(self.services.files.state_root).unhide(
+                        command_root,
+                        selection.provider,
+                        selection.binary,
+                        requested_session_id,
+                    )
                 session.start()
                 return session, True
 
@@ -586,9 +863,9 @@ class SoftwareWorkflowController(BoundWorkflowController):
             if requested_session_id:
                 for active_session in context.ad_hoc_sessions.values():
                     metadata = getattr(active_session, "metadata", {}) or {}
-                    provider_id = str(
-                        metadata.get("provider_session_id") or ""
-                    ).strip().lower()
+                    provider_id = (
+                        str(metadata.get("provider_session_id") or "").strip().lower()
+                    )
                     if (
                         provider_id == requested_session_id
                         and active_session.is_active()
@@ -622,6 +899,14 @@ class SoftwareWorkflowController(BoundWorkflowController):
                     electroboy_session_id=session.session_id,
                     title=requested_name or None,
                 )
+            if requested_session_id:
+                with self.services.contexts.lock:
+                    HiddenAdHocHistory(self.services.files.state_root).unhide(
+                        command_root,
+                        selection.provider,
+                        selection.binary,
+                        requested_session_id,
+                    )
             session.start()
         except Exception:
             with self.services.contexts.lock:
@@ -1087,13 +1372,12 @@ class SoftwareWorkflowController(BoundWorkflowController):
                 "explicitly approved."
             )
         else:
-            force_approval = (
-                _should_force_completed_requirements_approval(store)
-                or not _has_successful_agent_event(
-                    store,
-                    "design_author",
-                    STAGE_REQUIREMENTS,
-                )
+            force_approval = _should_force_completed_requirements_approval(
+                store
+            ) or not _has_successful_agent_event(
+                store,
+                "design_author",
+                STAGE_REQUIREMENTS,
             )
             reason = (
                 "Requirements authoring was completed from the GUI without "
@@ -1164,7 +1448,9 @@ class SoftwareWorkflowController(BoundWorkflowController):
             )
             if existing is not None:
                 return existing, False
-        metadata, known_paths, selection = self._stage_session_metadata(provider_id, context_id, agent_binary, selection)
+        metadata, known_paths, selection = self._stage_session_metadata(
+            provider_id, context_id, agent_binary, selection
+        )
         with self.services.contexts.lock:
             context = self.services.contexts.require(context_id)
             project_root = context.active_project_root
@@ -1263,7 +1549,9 @@ class SoftwareWorkflowController(BoundWorkflowController):
             )
             if existing is not None:
                 return existing, False
-        metadata, known_paths, selection = self._stage_session_metadata(provider_id, context_id, agent_binary, selection)
+        metadata, known_paths, selection = self._stage_session_metadata(
+            provider_id, context_id, agent_binary, selection
+        )
         with self.services.contexts.lock:
             context = self.services.contexts.require(context_id)
             project_root = context.active_project_root
@@ -1372,7 +1660,9 @@ class SoftwareWorkflowController(BoundWorkflowController):
         name: str = "",
         agent_binary: str = "",
     ) -> tuple[AgentSession, bool]:
-        metadata: dict[str, object] = {"provider_binary": agent_binary} if agent_binary else {}
+        metadata: dict[str, object] = (
+            {"provider_binary": agent_binary} if agent_binary else {}
+        )
         known_paths: frozenset[Path] = frozenset()
         selection = None
         if interactive:
@@ -1409,9 +1699,7 @@ class SoftwareWorkflowController(BoundWorkflowController):
                     "design-review",
                     force=force,
                     interactive=interactive,
-                    session_id=(
-                        str(metadata.get("provider_session_id") or "") or None
-                    ),
+                    session_id=(str(metadata.get("provider_session_id") or "") or None),
                 ),
                 cwd=command_root,
                 label=(
@@ -1606,8 +1894,7 @@ class SoftwareWorkflowController(BoundWorkflowController):
                         STAGE_DESIGN_REVIEW,
                         force=True,
                         reason=(
-                            "Design review was completed from the GUI approval "
-                            "action."
+                            "Design review was completed from the GUI approval action."
                         ),
                     ),
                 )
@@ -1666,10 +1953,8 @@ class SoftwareWorkflowController(BoundWorkflowController):
             if context.design_review_session is session:
                 context.design_review_session = None
                 context.design_review_interactive = False
-            if (
-                session is not None
-                and context.selected_session_id
-                == getattr(session, "session_id", None)
+            if session is not None and context.selected_session_id == getattr(
+                session, "session_id", None
             ):
                 context.selected_session_id = None
         return {
@@ -1700,11 +1985,11 @@ class SoftwareWorkflowController(BoundWorkflowController):
     ) -> tuple[AgentSession, bool]:
         config = _generic_stage_config(stage)
         accepts_input = (
-            bool(config["interactive_default"])
-            if interactive is None
-            else interactive
+            bool(config["interactive_default"]) if interactive is None else interactive
         )
-        metadata: dict[str, object] = {"provider_binary": agent_binary} if agent_binary else {}
+        metadata: dict[str, object] = (
+            {"provider_binary": agent_binary} if agent_binary else {}
+        )
         known_paths: frozenset[Path] = frozenset()
         selection = None
         if accepts_input and (
@@ -1748,9 +2033,7 @@ class SoftwareWorkflowController(BoundWorkflowController):
                         else None
                     ),
                     interactive=accepts_input,
-                    session_id=(
-                        str(metadata.get("provider_session_id") or "") or None
-                    ),
+                    session_id=(str(metadata.get("provider_session_id") or "") or None),
                 ),
                 cwd=command_root,
                 label=(

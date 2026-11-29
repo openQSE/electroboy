@@ -119,6 +119,15 @@ Agent dropdown. Use the dropdown's `Rename` button to edit the selected
 session's name later. ElectroBoy only resumes a UUID whose Codex metadata
 identifies the active project as its working directory.
 
+In the software ad-hoc session chooser, `Clear history` opens a dialog where you
+can select individual completed sessions or select all. Clearing removes them
+from the chooser for the selected agent and project, while keeping their
+conversations and ElectroBoy transcripts by default. Select `Also delete
+session history` in the confirmation to permanently remove the provider
+conversations, their child sessions, and associated ElectroBoy transcripts.
+Running sessions are protected. If a deletion cannot finish, the chooser shows
+the incomplete deletion so it can be retried.
+
 Session discovery uses the selected Codex executable to resolve its storage
 location, including wrappers that set their own `CODEX_HOME`. ElectroBoy saves
 the executable path with the conversation UUID and session name so the resume
