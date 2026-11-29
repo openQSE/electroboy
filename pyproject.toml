@@ -53,6 +53,8 @@ software = "electroboy.workflows.software.cli:command_provider"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"electroboy.service" = ["mode-instruction/*.md"]
+"electroboy.adapters" = ["mode-instruction/*.md"]
 electroboy = [
   "assets/*.png",
   "assets/service/*.html",
@@ -61,7 +63,7 @@ electroboy = [
   "assets/service/js/*.js",
   "assets/service/js/core/*.js",
 ]
-"electroboy.modules" = ["assets/*.js", "assets/*.css"]
+"electroboy.modules" = ["assets/*.js", "assets/*.css", "mode-instruction/*.md"]
 "electroboy.ide" = [
   "THIRD_PARTY-NOTICES.md",
   "runtime-artifacts.json",
@@ -71,13 +73,14 @@ electroboy = [
   "extensions/*/*/*.json",
   "extensions/*/*.js",
 ]
-"electroboy.workflows.software" = ["assets/*.js", "assets/*.css"]
+"electroboy.workflows.software" = ["assets/*.js", "assets/*.css", "mode-instruction/*.md"]
 "electroboy.workflows.creative_writing" = ["assets/*.js", "assets/*.css"]
 "electroboy.workflows.code_learner" = [
   "assets/*.js",
   "assets/*.css",
   "THIRD_PARTY-NOTICES.md",
   "schemas/*.json",
+  "mode-instruction/*.md",
   "skills/*/SKILL.md",
   "skills/*/references/*.md",
 ]

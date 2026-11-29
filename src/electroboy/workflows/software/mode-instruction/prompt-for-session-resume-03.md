@@ -1,0 +1,5 @@
+- meta-project root: {store_meta_project_root_1}
+- agent working directory: {store_execution_root_2}
+- active target repository: {store_target_name_or_store_root_name_3}
+- target repository path: {store_root_4}
+- target repository from working directory: {target_prefix_5}

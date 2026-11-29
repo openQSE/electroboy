@@ -56,6 +56,9 @@ class WorkspaceIsolationTests(unittest.TestCase):
     def test_background_factory_captures_workspace_selection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state = ServiceState(Path(tmp))
+            config = Path(tmp) / "config" / "harness.yaml"
+            config.parent.mkdir(exist_ok=True)
+            config.write_text("codex:\n  command: [codex-fixture-alpha, codex-fixture-beta]\nopencode:\n  command: [opencode]\n")
             workspace = state.create_context(workflow_id="software")["context_id"]
             services = build_service_services(state, state.workflow_registry).sessions
             with mock.patch("shutil.which", side_effect=lambda name: f"/bin/{name}"):
@@ -69,6 +72,9 @@ class WorkspaceIsolationTests(unittest.TestCase):
     def test_workspace_selection_is_captured_for_agent_preparation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state = ServiceState(Path(tmp))
+            config = Path(tmp) / "config" / "harness.yaml"
+            config.parent.mkdir(exist_ok=True)
+            config.write_text("codex:\n  command: [codex-fixture-alpha, codex-fixture-beta]\nopencode:\n  command: [opencode]\n")
             first = state.create_context(workflow_id="software")["context_id"]
             second = state.create_context(workflow_id="software")["context_id"]
             services = build_service_services(state, state.workflow_registry).sessions
@@ -81,8 +87,9 @@ class WorkspaceIsolationTests(unittest.TestCase):
                 services.prepare(state.contexts[first], session, selection=selection)
             self.assertEqual(session.metadata["provider_binary"], "codex-fixture-alpha")
             self.assertEqual(session.command[0], "codex-fixture-alpha")
-            self.assertEqual(services.workspace_backend_payload(first)["backend"], "codex-fixture-beta")
-            self.assertEqual(services.workspace_backend_payload(second)["backend"], "opencode")
+            with mock.patch("shutil.which", side_effect=lambda name: f"/bin/{name}"):
+                self.assertEqual(services.workspace_backend_payload(first)["backend"], "codex-fixture-beta")
+                self.assertEqual(services.workspace_backend_payload(second)["backend"], "opencode")
 
     def test_workspace_agent_config_is_scoped_and_requires_a_lease(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

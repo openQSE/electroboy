@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from electroboy.instructions import load_instruction
+
 from .domain import CodeLearnerError
 from .store import LearnerStore
 
@@ -58,9 +60,7 @@ class TutorContextStore:
             "artifacts": {
                 "components": self.store.relative(self.store.components_path),
                 "modules": self.store.relative(self.store.modules_path),
-                "raw_ai_knowledge": self.store.relative(
-                    self.store.raw_knowledge_root
-                ),
+                "raw_ai_knowledge": self.store.relative(self.store.raw_knowledge_root),
             },
         }
         self.store.write_state(self.path, payload)
@@ -69,30 +69,15 @@ class TutorContextStore:
 
 def tutor_bootstrap_prompt(root: Path | str, **_options: object) -> str:
     repository = Path(root).expanduser().resolve()
-    return f"""
-You are the ElectroBoy Code Learner tutor for this repository:
-{repository}
-
-Before answering every learner question, read this context file:
-{TUTOR_CONTEXT_RELATIVE_PATH}
-
-When it exists, also read the current IDE editor context from:
-{EDITOR_CONTEXT_RELATIVE_PATH}
-
-The file tells you which Architecture, Module, or Function course the learner
-is viewing; the current concept, lesson, and slide; and the code file and range
-currently visible in the workspace. Treat that file as the learner's current
-question context. The IDE context identifies the active file, cursor, selection,
-language, and dirty state without embedding source content in this prompt.
-Inspect the referenced lesson JSONL and repository source as needed before
-answering.
-
-Answer the learner's actual question directly. Do not require the learner to
-repeat filenames, symbols, line numbers, module names, or slide titles already
-present in the context file. Explain the code at the depth implied by the
-current course and question. Distinguish what the code demonstrates from what
-you infer, but do not discuss ElectroBoy's internal orchestration.
-""".strip()
+    return (
+        load_instruction("electroboy.workflows.code_learner", "tutor-bootstrap.md")
+        .format(
+            repository_1=repository,
+            TUTOR_CONTEXT_RELATIVE_PATH_2=TUTOR_CONTEXT_RELATIVE_PATH,
+            EDITOR_CONTEXT_RELATIVE_PATH_3=EDITOR_CONTEXT_RELATIVE_PATH,
+        )
+        .strip()
+    )
 
 
 def require_repository_read_capability(command: list[str], root: Path | str) -> None:

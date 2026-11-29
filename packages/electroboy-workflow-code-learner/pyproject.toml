@@ -27,6 +27,7 @@ include-package-data = false
   "assets/*.css",
   "THIRD_PARTY-NOTICES.md",
   "schemas/*.json",
+  "mode-instruction/*.md",
   "skills/*/SKILL.md",
   "skills/*/references/*.md",
 ]

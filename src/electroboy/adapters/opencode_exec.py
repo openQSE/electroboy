@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from electroboy.instructions import load_instruction
+
 from .base import AgentResult
 from .generic_cli import GenericCliRuntime
 
@@ -45,10 +47,9 @@ class OpenCodeExecRuntime(GenericCliRuntime):
     def _build_prompt(self, invocation):
         prompt = super()._build_prompt(invocation)
         if invocation.output_schema:
-            prompt += (
-                "\nReturn only a JSON object matching this schema:\n"
-                + json.dumps(invocation.output_schema)
-            )
+            prompt += load_instruction(
+                "electroboy.adapters", "json-schema.md"
+            ) + json.dumps(invocation.output_schema)
         return prompt
 
     def _parse_stdout(self, stdout):

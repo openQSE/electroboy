@@ -16,18 +16,21 @@ from electroboy.adapters.codex_sessions import (
     codex_session_paths,
     codex_sessions_directory,
 )
+from electroboy.instructions import load_instruction
 from electroboy.runtime import interactive_command
 from electroboy.service.agent_backend import migrate_agent_selection
-from electroboy.service.agent_migration import migrate_session_catalog, preserve_unresolved_selection
+from electroboy.service.agent_migration import (
+    migrate_session_catalog,
+    preserve_unresolved_selection,
+)
 from electroboy.workflows.software.agent_rules import (
     materialize_software_agent_rules,
     prompt_with_software_agent_rules,
 )
 
-AD_HOC_CATALOG_RELATIVE_PATH = (
-    Path(".electroboy") / "service" / "ad-hoc-sessions.json"
-)
+AD_HOC_CATALOG_RELATIVE_PATH = Path(".electroboy") / "service" / "ad-hoc-sessions.json"
 _LEGACY_AD_HOC_PROMPT = "Here is the code base. Follow what the operator says."
+# Historical session discovery needs the original marker even if prompts change.
 _AD_HOC_PROMPT_PREFIX = "You are an ad-hoc agent for this code base."
 _CATALOG_LOCK = threading.Lock()
 
@@ -39,7 +42,9 @@ def upgrade_agent_history(service_root: Path, project_root: Path) -> None:
 
 
 def recorded_agent_session(
-    service_root: Path, project_root: Path, session_id: str,
+    service_root: Path,
+    project_root: Path,
+    session_id: str,
 ) -> dict[str, object] | None:
     requested = session_id.strip().lower()
     if not requested:
@@ -66,7 +71,9 @@ def ad_hoc_agent_command(
     rules_path = materialize_software_agent_rules(root)
     prompt = (
         prompt_with_software_agent_rules(
-            "Resume this ad-hoc session and wait for the operator's next instruction.",
+            load_instruction(
+                "electroboy.workflows.software", "ad-hoc-resume.md"
+            ).rstrip("\n"),
             rules_path,
         )
         if provider_session_id
@@ -80,19 +87,7 @@ def ad_hoc_agent_command(
 def ad_hoc_agent_prompt(rules_path: str) -> str:
     """Keep an ad-hoc agent independent from the staged workflow."""
 
-    prompt = "\n".join(
-        [
-            _AD_HOC_PROMPT_PREFIX,
-            "The active ElectroBoy workflow stage is irrelevant to this session.",
-            "Do not inspect files, read .electroboy state, run commands, or launch",
-            "another agent until the operator gives you a task.",
-            "Do not infer a task from workflow state, project artifacts, or",
-            "repository contents.",
-            "Do not run any electroboy workflow command unless the operator",
-            "explicitly asks for that exact command.",
-            "Wait for and then follow the operator's next instruction directly.",
-        ]
-    )
+    prompt = load_instruction("electroboy.workflows.software", "ad-hoc.md").rstrip("\n")
     return prompt_with_software_agent_rules(prompt, rules_path)
 
 
@@ -111,9 +106,11 @@ def ad_hoc_session_history(
         retained: list[dict[str, object]] = []
         project_entries: list[dict[str, object]] = []
         for entry in catalog["sessions"]:
-            if (_entry_project_root(entry) != resolved_root or
-                (agent_binary and entry.get("provider_binary")
-                 and entry.get("provider_binary") != agent_binary)):
+            if _entry_project_root(entry) != resolved_root or (
+                agent_binary
+                and entry.get("provider_binary")
+                and entry.get("provider_binary") != agent_binary
+            ):
                 retained.append(entry)
                 continue
             session = _indexed_session(entry, resolved_root, executable=executable)
@@ -122,13 +119,16 @@ def ad_hoc_session_history(
                 retained.append(entry)
                 continue
             project_entries.append(
-                preserve_unresolved_selection(entry, _history_entry(
-                    session,
-                    electroboy_session_id=str(
-                        entry.get("electroboy_session_id") or ""
+                preserve_unresolved_selection(
+                    entry,
+                    _history_entry(
+                        session,
+                        electroboy_session_id=str(
+                            entry.get("electroboy_session_id") or ""
+                        ),
+                        title=str(entry.get("title") or "").strip() or None,
                     ),
-                    title=str(entry.get("title") or "").strip() or None,
-                ))
+                )
             )
         catalog["sessions"] = [*project_entries, *retained]
         _save_catalog(service_root, catalog)
@@ -154,8 +154,7 @@ def remember_ad_hoc_session(
             (
                 entry
                 for entry in catalog["sessions"]
-                if str(entry.get("provider_session_id") or "")
-                == session.session_id
+                if str(entry.get("provider_session_id") or "") == session.session_id
             ),
             None,
         )
@@ -193,8 +192,7 @@ def rename_ad_hoc_session_title(
             entry_provider_id = str(entry.get("provider_session_id") or "")
             entry_electroboy_id = str(entry.get("electroboy_session_id") or "")
             matches = (
-                electroboy_session_id
-                and entry_electroboy_id == electroboy_session_id
+                electroboy_session_id and entry_electroboy_id == electroboy_session_id
             ) or (
                 provider_session_id
                 and entry_provider_id.strip().lower() == provider_session_id
@@ -338,13 +336,15 @@ def _history_entry(
     electroboy_session_id: str = "",
     title: str | None = None,
 ) -> dict[str, object]:
-    return migrate_agent_selection({
-        **session.payload(),
-        "electroboy_session_id": electroboy_session_id,
-        "title": title or _session_title(session),
-        "last_validated_at": datetime.now(timezone.utc).isoformat(),
-        "resumable": True,
-    })
+    return migrate_agent_selection(
+        {
+            **session.payload(),
+            "electroboy_session_id": electroboy_session_id,
+            "title": title or _session_title(session),
+            "last_validated_at": datetime.now(timezone.utc).isoformat(),
+            "resumable": True,
+        }
+    )
 
 
 def _session_title(session: CodexSessionSummary) -> str:

@@ -8,6 +8,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 from electroboy.document_export import export_markdown_document
+from electroboy.instructions import load_instruction
 from electroboy.service.http import (
     BinaryResponse,
     HtmlResponse,
@@ -172,15 +173,7 @@ _MARKDOWN_DOCUMENT_RULES = AgentRuleDefinition(
     id="markdown-documents.naming",
     label="Document Naming",
     priority=10,
-    content="""\
-When the operator asks to create a document without naming it, recommend a
-conventional path before creating the file. Follow an established repository
-convention when one exists. Otherwise, use lowercase kebab-case Markdown names
-under `docs/`, such as `docs/error-recovery.md`.
-
-Preserve conventional project names such as `README.md`, `CHANGELOG.md`, and
-license files. Naming is a recommendation. Use the operator's requested name
-when they specify one.""",
+    content=load_instruction('electroboy.modules', 'markdown-document-rules.md'),
 )
 
 

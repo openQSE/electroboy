@@ -1,0 +1,1 @@
+Trace dependencies and data or control flow from inputs toward outputs. Use causal connectors and order cards from left to right.

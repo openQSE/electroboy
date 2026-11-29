@@ -959,3 +959,22 @@ mouse capture, theme, full-screen interface, or mini interface. The settings
 are supplied through `OPENCODE_CLI_CONFIG_CONTENT` for new agent sessions.
 File values take precedence over matching inherited inline settings; unrelated
 inherited settings are retained.
+
+### Agent instruction files
+
+ElectroBoy's built-in agent instructions are stored as package resources in
+`mode-instruction` directories. In a source checkout, inspect:
+
+- `src/electroboy/workflows/software/mode-instruction/` for software workflow
+  prompts, ad-hoc guidance, and software document rules.
+- `src/electroboy/workflows/code_learner/mode-instruction/` for Code Learner
+  generation and tutor prompts.
+- `src/electroboy/modules/mode-instruction/` for creative-writing, corkboard,
+  and shared document guidance.
+- `src/electroboy/service/mode-instruction/` and
+  `src/electroboy/adapters/mode-instruction/` for shared rule and adapter text.
+
+Some software prompts combine numbered files with dynamic context and conditional
+blocks. Braced names are template placeholders; doubled braces represent literal
+braces in templates that have substitutions. Resource text is cached in the
+process, so restart the service after changing these files.

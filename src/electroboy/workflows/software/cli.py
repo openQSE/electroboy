@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
-from dataclasses import asdict, dataclass
 import difflib
 import hashlib
 import json
@@ -15,9 +13,14 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterator, Sequence
 
+from electroboy.instructions import load_instruction
+
+from ...adapters.base import AgentInvocation, AgentResult
 from ...artifacts import ArtifactError, ArtifactManager
 from ...feature_artifacts import (
     DEFAULT_PATH_KEYS,
@@ -28,16 +31,10 @@ from ...feature_artifacts import (
 )
 from ...gates import GateEngine
 from ...models import (
-    ActivityEvent,
-    ApprovalRecord,
-    ArtifactSnapshot,
-    BaselineInvalidation,
-    ChangeRequest,
-    DecisionRecord,
     GATE_CHANGE_CONTROL,
     GATE_COMMIT,
-    GATE_DOCUMENTATION,
     GATE_DESIGN,
+    GATE_DOCUMENTATION,
     GATE_HUMAN_DESIGN_ACCEPTANCE,
     GATE_IMPLEMENTATION,
     GATE_PLAN_CURRENCY,
@@ -46,10 +43,6 @@ from ...models import (
     GATE_TEST_PLAN,
     GATE_VALIDATION_TESTING,
     NEXT_STAGE,
-    STAGES,
-    PhaseStatus,
-    ReviewIssue,
-    RunManifest,
     STAGE_COMPLETE,
     STAGE_DESIGN,
     STAGE_DESIGN_ACCEPTANCE,
@@ -60,30 +53,38 @@ from ...models import (
     STAGE_REQUIREMENTS,
     STAGE_TEST_PLAN,
     STAGE_VALIDATION,
+    STAGES,
+    ActivityEvent,
+    ApprovalRecord,
+    ArtifactSnapshot,
+    BaselineInvalidation,
+    ChangeRequest,
+    DecisionRecord,
+    PhaseStatus,
+    ReviewIssue,
+    RunManifest,
     utc_now,
 )
 from ...planning import (
     ensure_implementation_plan_jsonl,
     implementation_plan_jsonl_path,
-    read_implementation_units,
     planned_phases,
+    read_implementation_units,
 )
+from ...runtime import runtime_for_role
+from ...state_store import StateError, StateStore
 from ...structured_artifacts import (
     artifact_jsonl_path,
     import_artifact,
     read_artifact_records,
     render_artifact,
 )
-from ...adapters.base import AgentInvocation, AgentResult
-from ...runtime import runtime_for_role
-from ...state_store import StateError, StateStore
 from ...upstream import IssueRecord, UpstreamError, load_issue_record
 from .agent_rules import (
     materialize_software_agent_rules,
     prompt_with_software_agent_rules,
 )
 from .domain import STRUCTURED_AUTHORING_ARTIFACTS, ensure_stage_artifact
-
 
 STAGE_REQUIRED_FILES = {
     STAGE_REQUIREMENTS: "docs/requirements.md",
@@ -2713,15 +2714,14 @@ def _bug_investigation_prompt(record: dict[str, object]) -> str:
     artifacts = _bug_record_artifacts(record)
     return "\n".join(
         [
-            "Investigate the active bug before attempting a fix.",
-            "",
-            f"Read the issue artifact: {artifacts['issue']}.",
-            f"Write the investigation artifact: {artifacts['investigation']}.",
-            "Inspect code, tests, logs, and nearby documentation as needed.",
-            "Do not patch code in this step.",
-            "Record known facts, unknowns, commands tried, suspected files,",
-            "ranked root-cause hypotheses, and whether the bug is reproducible",
-            "from the available information.",
+            *load_instruction(
+                "electroboy.workflows.software", "bug-investigation-prompt-01.md"
+            )
+            .format(
+                artifacts_issue_1=artifacts["issue"],
+                artifacts_investigation_2=artifacts["investigation"],
+            )
+            .split("\n"),
         ]
     )
 
@@ -2730,13 +2730,15 @@ def _bug_reproduction_prompt(record: dict[str, object]) -> str:
     artifacts = _bug_record_artifacts(record)
     return "\n".join(
         [
-            "Attempt to reproduce the active bug.",
-            "",
-            f"Use {artifacts['issue']} and {artifacts['investigation']} when present.",
-            f"Write the reproduction artifact: {artifacts['reproduction']}.",
-            "Prefer a failing regression test, minimal failing command, or",
-            "small reproduction script. If reproduction is not practical,",
-            "document the reason and what validation evidence will substitute.",
+            *load_instruction(
+                "electroboy.workflows.software", "bug-reproduction-prompt-01.md"
+            )
+            .format(
+                artifacts_issue_1=artifacts["issue"],
+                artifacts_investigation_2=artifacts["investigation"],
+                artifacts_reproduction_3=artifacts["reproduction"],
+            )
+            .split("\n"),
         ]
     )
 
@@ -2745,14 +2747,14 @@ def _bug_fix_prompt(record: dict[str, object]) -> str:
     artifacts = _bug_record_artifacts(record)
     return "\n".join(
         [
-            "Fix the active bug.",
-            "",
-            f"Use {artifacts['issue']}, {artifacts['investigation']}, and",
-            f"{artifacts['reproduction']} as input.",
-            f"Write the fix artifact: {artifacts['fix']}.",
-            "Keep the change scoped to the reported bug. Add or update",
-            "regression coverage when practical. Record root cause, changed",
-            "files, behavioral impact, and test coverage.",
+            *load_instruction("electroboy.workflows.software", "bug-fix-prompt-01.md")
+            .format(
+                artifacts_issue_1=artifacts["issue"],
+                artifacts_investigation_2=artifacts["investigation"],
+                artifacts_reproduction_3=artifacts["reproduction"],
+                artifacts_fix_4=artifacts["fix"],
+            )
+            .split("\n"),
         ]
     )
 
@@ -2761,14 +2763,16 @@ def _bug_validation_prompt(record: dict[str, object]) -> str:
     artifacts = _bug_record_artifacts(record)
     return "\n".join(
         [
-            "Validate the active bug fix.",
-            "",
-            f"Use {artifacts['issue']}, {artifacts['reproduction']}, and",
-            f"{artifacts['fix']} as input.",
-            f"Write the validation artifact: {artifacts['validation']}.",
-            "Run the regression test or reproduction command first when one",
-            "exists, then run relevant broader checks. Record exact commands,",
-            "exit status, important output, and remaining risk.",
+            *load_instruction(
+                "electroboy.workflows.software", "bug-validation-prompt-01.md"
+            )
+            .format(
+                artifacts_issue_1=artifacts["issue"],
+                artifacts_reproduction_2=artifacts["reproduction"],
+                artifacts_fix_3=artifacts["fix"],
+                artifacts_validation_4=artifacts["validation"],
+            )
+            .split("\n"),
         ]
     )
 
@@ -2777,13 +2781,9 @@ def _interactive_step_prompt(prompt: str) -> str:
     return "\n".join(
         [
             prompt.rstrip(),
-            "",
-            "Interactive mode:",
-            "- Work with the operator in this live session.",
-            "- Preserve useful context and in-progress edits.",
-            "- Do not mark gates complete or simulate ElectroBoy approval.",
-            "- When the operator is done, return control so they can run the",
-            "  normal ElectroBoy command to continue automation.",
+            *load_instruction(
+                "electroboy.workflows.software", "interactive-step-prompt-01.md"
+            ).split("\n"),
         ]
     )
 
@@ -4486,13 +4486,16 @@ def _cmd_existing_code_review_interactive(
         role = "code_review_interactive"
         prompt = "\n".join(
             [
-                f"Interactively review recorded code review {review_id}.",
-                "",
-                f"Use review summary: {summary_path}.",
-                f"Use internal issue file: {issue_file or 'none recorded'}.",
-                "Discuss findings with the operator. Do not modify files.",
-                "The normal `electroboy code-review` command remains",
-                "responsible for recording structured review issues.",
+                *load_instruction(
+                    "electroboy.workflows.software",
+                    "cmd-existing-code-review-interactive-01.md",
+                )
+                .format(
+                    review_id_1=review_id,
+                    summary_path_2=summary_path,
+                    issue_file_or_none_recorded_3=issue_file or "none recorded",
+                )
+                .split("\n"),
                 *_range_operator_instruction_lines(operator_messages),
             ]
         )
@@ -4500,14 +4503,17 @@ def _cmd_existing_code_review_interactive(
         role = "range_code_fix_interactive"
         prompt = "\n".join(
             [
-                f"Interactively fix findings from code review {review_id}.",
-                "",
-                f"Use review summary: {summary_path}.",
-                f"Use internal issue file: {issue_file or 'none recorded'}.",
-                f"Fix mode: {_range_fix_mode_label(fix_mode)}.",
-                "Work with the operator to address blocker and major findings.",
-                "Leave commits or working-tree changes in the shape requested",
-                "by the operator.",
+                *load_instruction(
+                    "electroboy.workflows.software",
+                    "cmd-existing-code-review-interactive-02.md",
+                )
+                .format(
+                    review_id_1=review_id,
+                    summary_path_2=summary_path,
+                    issue_file_or_none_recorded_3=issue_file or "none recorded",
+                    range_fix_mode_label_fix_mode_4=_range_fix_mode_label(fix_mode),
+                )
+                .split("\n"),
                 *_range_operator_instruction_lines(operator_messages),
             ]
         )
@@ -7953,19 +7959,30 @@ def _structured_prompt_block(
 ) -> list[str]:
     label = STRUCTURED_ARTIFACT_LABELS.get(artifact, artifact)
     lines = [
-        f"{label} structured source: {jsonl_path}.",
-        f"{label} readable companion: {markdown_path}.",
+        *load_instruction(
+            "electroboy.workflows.software", "structured-prompt-block-01.md"
+        )
+        .format(
+            label_1=label,
+            jsonl_path_2=jsonl_path,
+            label_3=label,
+            markdown_path_4=markdown_path,
+        )
+        .split("\n"),
     ]
     if update:
         lines.extend(
             [
-                f"Edit {jsonl_path} directly as the source of truth.",
-                f"Do not edit {markdown_path} by hand.",
-                "Use human-readable titles; keep record ids out of title text.",
-                "For nested sections, set parent_id or heading_level instead of",
-                "flattening the document outline.",
-                f"After each JSONL edit, run `electroboy render-artifact {artifact}`",
-                f"as the only way to update {markdown_path} for live review.",
+                *load_instruction(
+                    "electroboy.workflows.software", "structured-prompt-block-02.md"
+                )
+                .format(
+                    jsonl_path_1=jsonl_path,
+                    markdown_path_2=markdown_path,
+                    artifact_3=artifact,
+                    markdown_path_4=markdown_path,
+                )
+                .split("\n"),
             ]
         )
     return lines
@@ -7994,30 +8011,26 @@ def _authoring_prompt(store: StateStore, stage: str) -> str:
     )
     prompts = {
         STAGE_REQUIREMENTS: [
-            "Work with the operator on the requirements artifact.",
-            "",
+            *load_instruction(
+                "electroboy.workflows.software", "requirements-authoring-start.md"
+            ).split("\n"),
             *_structured_prompt_block(
                 "requirements",
                 requirements_jsonl,
                 requirements_path,
                 update=True,
             ),
-            "Read only these two files plus the effective agent rules unless",
-            "the operator explicitly asks otherwise.",
-            "Do not explore the working directory or inspect source code unless",
-            "the operator explicitly asks you to.",
-            "Use JSONL records with Markdown-capable body fields for normal",
-            "sections, tables, Mermaid diagrams, lists, and explanatory text.",
-            f"Edit only {requirements_jsonl} directly unless",
-            "the operator explicitly asks for another change.",
-            f"Refresh {requirements_path} only with `electroboy render-artifact",
-            "requirements`.",
-            "If the operator asks you to update another artifact, do it and",
-            "report which files changed and why.",
+            *load_instruction("electroboy.workflows.software", "requirements-authoring-rules.md")
+            .format(
+                requirements_jsonl_1=requirements_jsonl,
+                requirements_path_2=requirements_path,
+            )
+            .split("\n"),
         ],
         STAGE_DESIGN: [
-            "Work with the operator on the design artifact.",
-            "",
+            *load_instruction(
+                "electroboy.workflows.software", "design-authoring-start.md"
+            ).split("\n"),
             *_structured_prompt_block(
                 "requirements",
                 requirements_jsonl,
@@ -8030,22 +8043,14 @@ def _authoring_prompt(store: StateStore, stage: str) -> str:
                 design_path,
                 update=True,
             ),
-            "Read only these four files plus the effective agent rules unless",
-            "the operator explicitly asks otherwise.",
-            "Do not explore the working directory or inspect source code unless",
-            "the operator explicitly asks you to.",
-            "Use JSONL body fields for normal sections, tables, Mermaid",
-            "diagrams, lists, and explanatory text.",
-            f"Edit only {design_jsonl} directly unless the operator",
-            "explicitly asks for another change.",
-            f"Refresh {design_path} only with `electroboy render-artifact",
-            "design`.",
-            "If the operator asks you to update another artifact, do it and",
-            "report which files changed and why.",
+            *load_instruction("electroboy.workflows.software", "design-authoring-rules.md")
+            .format(design_jsonl_1=design_jsonl, design_path_2=design_path)
+            .split("\n"),
         ],
         STAGE_PLAN: [
-            "Work with the operator on the implementation plan artifact.",
-            "",
+            *load_instruction(
+                "electroboy.workflows.software", "implementation-plan-authoring-start.md"
+            ).split("\n"),
             *_structured_prompt_block(
                 "requirements",
                 requirements_jsonl,
@@ -8064,22 +8069,14 @@ def _authoring_prompt(store: StateStore, stage: str) -> str:
                 plan_path,
                 update=True,
             ),
-            "Read only these six files plus the effective agent rules unless",
-            "the operator explicitly asks otherwise.",
-            "Do not explore the working directory or inspect source code unless",
-            "the operator explicitly asks you to.",
-            "Use JSONL body fields for narrative details and keep each",
-            "implementation unit aligned with one commit pass.",
-            f"Edit only {plan_jsonl} directly unless the operator",
-            "explicitly asks for another change.",
-            f"Refresh {plan_path} only with `electroboy render-artifact",
-            "implementation-plan`.",
-            "If the operator asks you to update another artifact, do it and",
-            "report which files changed and why.",
+            *load_instruction("electroboy.workflows.software", "implementation-plan-authoring-rules.md")
+            .format(plan_jsonl_1=plan_jsonl, plan_path_2=plan_path)
+            .split("\n"),
         ],
         STAGE_TEST_PLAN: [
-            "Work with the operator on the system test plan artifact.",
-            "",
+            *load_instruction(
+                "electroboy.workflows.software", "test-plan-authoring-start.md"
+            ).split("\n"),
             *_structured_prompt_block(
                 "requirements",
                 requirements_jsonl,
@@ -8104,23 +8101,12 @@ def _authoring_prompt(store: StateStore, stage: str) -> str:
                 test_plan_path,
                 update=True,
             ),
-            "Read only these eight files plus the effective agent rules unless",
-            "the operator explicitly asks otherwise.",
-            "Do not explore the working directory or inspect source code unless",
-            "the operator explicitly asks you to.",
-            "Focus on system tests, workflow checks, manual validation,",
-            "environment assumptions, and acceptance criteria.",
-            "Use JSONL body fields for setup notes, tables, Mermaid diagrams,",
-            "manual procedures, and explanatory text.",
-            f"Edit only {test_plan_jsonl} directly unless the",
-            "operator explicitly asks for another change.",
-            f"Refresh {test_plan_path} only with `electroboy render-artifact",
-            "test-plan`.",
-            "If the operator asks you to update another artifact, do it and",
-            "report which files changed and why.",
+            *load_instruction("electroboy.workflows.software", "test-plan-authoring-rules.md")
+            .format(test_plan_jsonl_1=test_plan_jsonl, test_plan_path_2=test_plan_path)
+            .split("\n"),
         ],
     }
-    return "\n".join(prompts.get(stage, [f"Work with the operator on {stage}."]))
+    return "\n".join(prompts.get(stage, [*load_instruction("electroboy.workflows.software", "authoring-fallback.md").format(stage_1=stage).split("\n")]))
 
 
 def _authoring_artifact_stages(store: StateStore) -> dict[str, str]:
@@ -9086,24 +9072,17 @@ def _prompt_with_feature_branch_guard(
         return prompt
     title = "Feature branch guard" if workflow == "feature" else "Bug branch guard"
     lines = [
-        f"{title}:",
-        "",
-        f"- Active {workflow} branch: {branch}",
-        "- Before modifying files in any git repository, verify that",
-        "  repository's current branch.",
-        "- This applies to the active target repository and to nested",
-        "  repositories you edit, such as subdirectories with their own .git",
-        "  directory.",
-        "- If the repository is already in an in-progress rebase, detached",
-        "  HEAD is expected. Do not switch branches; resolve and continue the",
-        "  current rebase.",
-        f"- If the branch exists, switch with: git switch {branch}",
-        f"- If the branch does not exist, create it with: git switch -c {branch}",
-        "- Do not use force checkout or discard tracked changes. If switching",
-        "  would overwrite tracked work, stop and report the repository path and",
-        "  branch mismatch.",
-        "- Untracked files alone do not block switching.",
-        "",
+        *load_instruction(
+            "electroboy.workflows.software", "prompt-with-feature-branch-guard-01.md"
+        )
+        .format(
+            title_1=title,
+            workflow_2=workflow,
+            branch_3=branch,
+            branch_4=branch,
+            branch_5=branch,
+        )
+        .split("\n"),
         prompt,
     ]
     return "\n".join(lines)
@@ -9143,22 +9122,22 @@ def _prompt_with_meta_context(
         return prompt
     target_prefix = _path_from_execution_root(store, store.root)
     lines = [
-        "Meta-project context:",
-        "",
-        f"- Meta-project root: {store.meta_project_root}",
-        f"- Agent working directory: {store.execution_root}",
-        f"- Active target repository: {store.target_name or store.root.name}",
-        f"- Target repository path: {store.root}",
-        f"- Target repository from working directory: {target_prefix}",
-        "",
-        "Stage artifacts belong to the active target repository. When a stage",
-        "instruction mentions docs/... or another relative path, interpret it",
-        f"relative to {target_prefix} unless the operator says otherwise.",
-        "",
-        "Registered repositories:",
+        *load_instruction(
+            "electroboy.workflows.software", "prompt-with-meta-context-01.md"
+        )
+        .format(
+            store_meta_project_root_1=store.meta_project_root,
+            store_execution_root_2=store.execution_root,
+            store_target_name_or_store_root_name_3=store.target_name or store.root.name,
+            store_root_4=store.root,
+            target_prefix_5=target_prefix,
+            target_prefix_6=target_prefix,
+        )
+        .split("\n"),
         *_markdown_list(_registered_repository_lines(store)),
-        "",
-        "Context paths from the agent working directory:",
+        *load_instruction(
+            "electroboy.workflows.software", "prompt-with-meta-context-02.md"
+        ).split("\n"),
         *_markdown_list(context_paths),
         "",
         prompt,
@@ -9180,19 +9159,20 @@ def _prompt_for_session_resume(
 
     manifest = store.load_current_manifest()
     lines = [
-        f"Resume the existing ElectroBoy {_stage_display_name(stage)} session.",
-        "",
-        "Keep following the stage and workflow instructions already present",
-        "in this Codex thread. Do not restart broad discovery. Continue from",
-        "the prior conversation and wait for the operator's next direction",
-        "unless there is an obvious unfinished task.",
-        "",
-        "Current ElectroBoy context:",
-        f"- run id: {manifest.run_id}",
-        f"- workflow active stage: {_stage_display_name(manifest.active_stage)}",
-        f"- resumed stage: {_stage_display_name(stage)}",
-        f"- role: {role}",
-        f"- provider session id: {provider_session_id}",
+        *load_instruction(
+            "electroboy.workflows.software", "prompt-for-session-resume-01.md"
+        )
+        .format(
+            stage_display_name_stage_1=_stage_display_name(stage),
+            manifest_run_id_2=manifest.run_id,
+            stage_display_name_manifest_active_stage_3=_stage_display_name(
+                manifest.active_stage
+            ),
+            stage_display_name_stage_4=_stage_display_name(stage),
+            role_5=role,
+            provider_session_id_6=provider_session_id,
+        )
+        .split("\n"),
     ]
     if artifact:
         lines.append(f"- target artifact: {artifact}")
@@ -9203,37 +9183,66 @@ def _prompt_for_session_resume(
         target_prefix = _path_from_execution_root(store, store.root)
         lines.extend(
             [
-                f"- meta-project root: {store.meta_project_root}",
-                f"- agent working directory: {store.execution_root}",
-                f"- active target repository: {store.target_name or store.root.name}",
-                f"- target repository path: {store.root}",
-                f"- target repository from working directory: {target_prefix}",
+                *load_instruction(
+                    "electroboy.workflows.software", "prompt-for-session-resume-03.md"
+                )
+                .format(
+                    store_meta_project_root_1=store.meta_project_root,
+                    store_execution_root_2=store.execution_root,
+                    store_target_name_or_store_root_name_3=store.target_name
+                    or store.root.name,
+                    store_root_4=store.root,
+                    target_prefix_5=target_prefix,
+                )
+                .split("\n"),
             ]
         )
     else:
         lines.append(f"- project root: {store.root}")
     if context_paths:
-        lines.extend(["", "Context paths:", *_markdown_list(context_paths)])
+        lines.extend(
+            [
+                *load_instruction(
+                    "electroboy.workflows.software", "prompt-for-session-resume-04.md"
+                ).split("\n"),
+                *_markdown_list(context_paths),
+            ]
+        )
     if session_record:
         lines.extend(
             [
-                "",
-                "Previous local session record:",
-                f"- status: {session_record.get('status', 'unknown')}",
-                f"- last seen: {session_record.get('last_seen_at', 'unknown')}",
-                f"- last event: {session_record.get('last_event_id', 'unknown')}",
+                *load_instruction(
+                    "electroboy.workflows.software", "prompt-for-session-resume-05.md"
+                )
+                .format(
+                    session_record_get_status_unknown_1=session_record.get(
+                        "status", "unknown"
+                    ),
+                    session_record_get_last_seen_at_unknown_2=session_record.get(
+                        "last_seen_at", "unknown"
+                    ),
+                    session_record_get_last_event_id_unknown_3=session_record.get(
+                        "last_event_id", "unknown"
+                    ),
+                )
+                .split("\n"),
             ]
         )
     summary = store.read_session_summary(stage, role)
     if summary:
-        lines.extend(["", "Last shared session summary:", _truncate_text(summary, 1200)])
+        lines.extend(
+            [
+                *load_instruction(
+                    "electroboy.workflows.software", "prompt-for-session-resume-06.md"
+                ).split("\n"),
+                _truncate_text(summary, 1200),
+            ]
+        )
     lines.extend(
         [
-            "",
-            "If repository state has changed since the earlier conversation,",
-            "inspect only the files needed for the operator's current request.",
-            "When the operator is done, return control so they can run the",
-            "normal ElectroBoy command to continue automation.",
+            *load_instruction(
+                "electroboy.workflows.software", "prompt-for-session-resume-02.md"
+            ).split("\n"),
         ]
     )
     return "\n".join(lines).rstrip() + "\n"
@@ -9268,17 +9277,11 @@ def _join_context_path(prefix: str, path: str) -> str:
 def _prompt_with_agent_progress(prompt: str, progress_path: str) -> str:
     lines = [
         prompt.rstrip(),
-        "",
-        "Progress reporting:",
-        f"Progress file: {progress_path}",
-        "- Append one concise Markdown line to the progress file before each",
-        "  meaningful step.",
-        "- Keep progress updates factual and short; do not include detailed",
-        "  reasoning.",
-        "- Update the progress file at least every few minutes while running.",
-        "- Do not overwrite the progress file.",
-        "- If this role otherwise says not to modify files, the progress file is",
-        "  the only extra file you may modify.",
+        *load_instruction(
+            "electroboy.workflows.software", "prompt-with-agent-progress-01.md"
+        )
+        .format(progress_path_1=progress_path)
+        .split("\n"),
     ]
     return "\n".join(lines).rstrip() + "\n"
 
@@ -9407,32 +9410,23 @@ def _review_output_repair_prompt(
     )
     return "\n".join(
         [
-            "Repair structured review output.",
-            "",
-            f"Original review role: {role}",
-            "",
-            "Validation errors:",
+            *load_instruction(
+                "electroboy.workflows.software", "review-output-repair-prompt-01.md"
+            )
+            .format(role_1=role)
+            .split("\n"),
             *_markdown_list(errors),
-            "",
-            "Raw final response:",
-            "```text",
+            *load_instruction(
+                "electroboy.workflows.software", "review-output-repair-prompt-02.md"
+            ).split("\n"),
             result.final_message or "",
-            "```",
-            "",
-            "Parsed JSON payload, when one was available:",
-            "```json",
+            *load_instruction(
+                "electroboy.workflows.software", "review-output-repair-prompt-03.md"
+            ).split("\n"),
             raw_payload_text,
-            "```",
-            "",
-            "Return exactly one JSON object matching the review output",
-            "contract. Do not add or remove findings. Preserve severity,",
-            "status, artifact, location, rationale, requested_change, and",
-            "commit values when they are present. If an issue lacks a summary,",
-            "derive a short non-empty one-line summary from the issue fields or",
-            "from the raw final response. If no specific finding can be",
-            "recovered, return ok=false with an empty issues array and explain",
-            "that the output could not be repaired.",
-            "",
+            *load_instruction(
+                "electroboy.workflows.software", "review-output-repair-prompt-04.md"
+            ).split("\n"),
             *_review_output_contract_lines(),
         ]
     )
@@ -9581,26 +9575,58 @@ def _prompt_with_session_recovery(
     artifact: str | None,
     session_record: dict[str, object] | None,
 ) -> str:
-    lines = [prompt.rstrip(), "", "Session recovery context:"]
+    lines = [
+        prompt.rstrip(),
+        *load_instruction(
+            "electroboy.workflows.software", "prompt-with-session-recovery-01.md"
+        ).split("\n"),
+    ]
     summary = store.read_session_summary(stage, role)
     if summary:
-        lines.extend(["", "Last shared session summary:", summary.strip()])
+        lines.extend(
+            [
+                *load_instruction(
+                    "electroboy.workflows.software",
+                    "prompt-with-session-recovery-02.md",
+                ).split("\n"),
+                summary.strip(),
+            ]
+        )
     if session_record:
         lines.extend(
             [
-                "",
-                "Previous local session record:",
-                f"- status: {session_record.get('status', 'unknown')}",
-                f"- last seen: {session_record.get('last_seen_at', 'unknown')}",
-                f"- last event: {session_record.get('last_event_id', 'unknown')}",
+                *load_instruction(
+                    "electroboy.workflows.software",
+                    "prompt-with-session-recovery-03.md",
+                )
+                .format(
+                    session_record_get_status_unknown_1=session_record.get(
+                        "status", "unknown"
+                    ),
+                    session_record_get_last_seen_at_unknown_2=session_record.get(
+                        "last_seen_at", "unknown"
+                    ),
+                    session_record_get_last_event_id_unknown_3=session_record.get(
+                        "last_event_id", "unknown"
+                    ),
+                )
+                .split("\n"),
             ]
         )
     artifact_text = _session_recovery_artifact_text(store.root, artifact)
     if artifact_text:
-        lines.extend(["", f"Current {artifact}:", artifact_text])
-    lines.extend(
-        _session_recovery_next_step_lines(role)
-    )
+        lines.extend(
+            [
+                *load_instruction(
+                    "electroboy.workflows.software",
+                    "prompt-with-session-recovery-04.md",
+                )
+                .format(artifact_1=artifact)
+                .split("\n"),
+                artifact_text,
+            ]
+        )
+    lines.extend(_session_recovery_next_step_lines(role))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -9744,22 +9770,23 @@ def _design_review_prompt(store: StateStore, pass_number: int) -> str:
     updates_path = _artifact_path(store, DESIGN_REVIEW_UPDATES_PATH)
     return "\n".join(
         [
-            f"Review {design_jsonl} and {design_path} against",
-            f"{requirements_jsonl} and {requirements_path}, plus the current",
-            "codebase.",
-            "",
-            f"Read {requirements_jsonl}, {requirements_path}, {design_jsonl},",
-            f"and {design_path}.",
-            f"Read {summary_path} and {updates_path} when they exist so you can",
-            "verify prior design-review updates.",
-            "Inspect source code as needed to verify the design matches the current",
-            "implementation context, especially for feature work and bug fixes.",
-            "Do not modify files.",
-            "Report blocker and major findings as structured review issues.",
-            "For previously reported findings that are now resolved, report a",
-            "structured issue with the original issue_id and status verified.",
-            "If files need to change, report the requested change as an issue.",
-            f"This is design review pass {pass_number}.",
+            *load_instruction(
+                "electroboy.workflows.software", "design-review-prompt-01.md"
+            )
+            .format(
+                design_jsonl_1=design_jsonl,
+                design_path_2=design_path,
+                requirements_jsonl_3=requirements_jsonl,
+                requirements_path_4=requirements_path,
+                requirements_jsonl_5=requirements_jsonl,
+                requirements_path_6=requirements_path,
+                design_jsonl_7=design_jsonl,
+                design_path_8=design_path,
+                summary_path_9=summary_path,
+                updates_path_10=updates_path,
+                pass_number_11=pass_number,
+            )
+            .split("\n"),
         ]
     )
 
@@ -9775,23 +9802,27 @@ def _design_review_update_prompt(
     design_path = _artifact_path(store, "docs/detailed-design.md")
     updates_path = _artifact_path(store, DESIGN_REVIEW_UPDATES_PATH)
     lines = [
-        f"Update {design_path} to address blocking design-review findings.",
-        "",
-        f"Use {requirements_path}, {design_path}, {summary_path}, and",
-        f"{updates_path} as context.",
-        "Inspect source code as needed to keep the design aligned with the",
-        "current implementation context.",
-        f"Modify only {design_path}.",
-        f"Do not edit {summary_path}, {updates_path}, or {issue_file}.",
-        "ElectroBoy will update the review-update log after this turn.",
-        "",
-        "Blocking findings to address:",
-        "",
+        *load_instruction(
+            "electroboy.workflows.software", "design-review-update-prompt-01.md"
+        )
+        .format(
+            design_path_1=design_path,
+            requirements_path_2=requirements_path,
+            design_path_3=design_path,
+            summary_path_4=summary_path,
+            updates_path_5=updates_path,
+            design_path_6=design_path,
+            summary_path_7=summary_path,
+            updates_path_8=updates_path,
+            issue_file_9=issue_file,
+        )
+        .split("\n"),
         *_markdown_list(_design_review_issue_lines(blocking)),
-        "",
-        "Report the design changes made and why. If your runtime supports",
-        "structured output, include changed_files.",
-        f"This update follows design review pass {pass_number}.",
+        *load_instruction(
+            "electroboy.workflows.software", "design-review-update-prompt-02.md"
+        )
+        .format(pass_number_1=pass_number)
+        .split("\n"),
     ]
     return "\n".join(lines)
 
@@ -9830,42 +9861,43 @@ def _coding_prompt(
         _implementation_context_paths(store)
     )
     lines = [
-        f"Implement phase {phase_number} from {plan_path}.",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        "Continue from the current working tree. If an earlier run stopped in",
-        "the middle, inspect the current state and continue the implementation",
-        "instead of restarting from scratch.",
+        *load_instruction("electroboy.workflows.software", "coding-prompt-01.md")
+        .format(
+            phase_number_1=phase_number,
+            plan_path_2=plan_path,
+            requirements_path_3=requirements_path,
+            design_path_4=design_path,
+            plan_path_5=plan_path,
+            test_plan_path_6=test_plan_path,
+        )
+        .split("\n"),
     ]
     if issue_file and summary_path:
         review_label = "test review" if review_kind == "test_review" else "code review"
         lines.extend(
             [
-                "",
-                f"This is implementation pass {attempt} with {review_label} context.",
-                f"Use {summary_path} and internal issue file {issue_file} to",
-                "address remaining "
-                f"{_blocking_review_label(blockers_only)} findings.",
-                "Minor findings are non-blocking follow-up items; address them",
-                "only when doing so is low risk and in scope for this phase.",
+                *load_instruction(
+                    "electroboy.workflows.software", "coding-prompt-03.md"
+                )
+                .format(
+                    attempt_1=attempt,
+                    review_label_2=review_label,
+                    summary_path_3=summary_path,
+                    issue_file_4=issue_file,
+                    blocking_review_label_blockers_only_5=_blocking_review_label(
+                        blockers_only
+                    ),
+                )
+                .split("\n"),
             ]
         )
     lines.extend(_phase_boundary_instruction_lines(store, phase_number))
     lines.extend(_coding_operator_instruction_lines(operator_messages or []))
     lines.extend(
         [
-            "",
-            "Inspect only files needed to complete this phase.",
-            "Limit edits to implementation and test files needed for this phase.",
-            "Do not create git commits during this implementation or fix pass.",
-            "Leave changes in the working tree for review. ElectroBoy will run",
-            "a separate commit pass after code review passes.",
-            "Do not update requirements, design, plan, or test-plan documents",
-            "unless the operator explicitly asks you to.",
-            "If approved requirements, design, plan, or test-plan artifacts need",
-            "to change, report the required upstream change and why.",
-            "Report files changed and a concise commit_message when finished.",
+            *load_instruction(
+                "electroboy.workflows.software", "coding-prompt-02.md"
+            ).split("\n"),
         ]
     )
     return "\n".join(lines)
@@ -9880,31 +9912,25 @@ def _interactive_coding_prompt(
         _implementation_context_paths(store)
     )
     lines = [
-        f"Work interactively with the operator on implementation phase {phase_number}.",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        "This session is for operator-guided implementation and fine tuning.",
-        "Ask the operator before making broad changes outside the active",
-        "phase. Continue from the current working tree instead of restarting",
-        "from scratch.",
+        *load_instruction(
+            "electroboy.workflows.software", "interactive-coding-prompt-01.md"
+        )
+        .format(
+            phase_number_1=phase_number,
+            requirements_path_2=requirements_path,
+            design_path_3=design_path,
+            plan_path_4=plan_path,
+            test_plan_path_5=test_plan_path,
+        )
+        .split("\n"),
     ]
     lines.extend(_phase_boundary_instruction_lines(store, phase_number))
     lines.extend(_coding_operator_instruction_lines(operator_messages))
     lines.extend(
         [
-            "",
-            "Inspect only files needed for this interactive implementation",
-            "work.",
-            "Do not run the automated code review loop yourself;",
-            "ElectroBoy will do that when the operator runs `electroboy code`.",
-            "Do not create git commits during this interactive implementation",
-            "session. Leave changes in the working tree for ElectroBoy's review",
-            "and commit workflow.",
-            "Do not update requirements, design, plan, or test-plan documents",
-            "unless the operator explicitly asks you to.",
-            "Before ending the session, summarize files changed, tests run,",
-            "and any remaining work.",
+            *load_instruction(
+                "electroboy.workflows.software", "interactive-coding-prompt-02.md"
+            ).split("\n"),
         ]
     )
     return "\n".join(lines)
@@ -9918,28 +9944,24 @@ def _interactive_followup_coding_prompt(
         _implementation_context_paths(store)
     )
     lines = [
-        "Work interactively with the operator on follow-up implementation work.",
-        "",
-        "All planned implementation phases are already recorded as committed.",
-        "This session is for operator-directed follow-up coding or fine tuning,",
-        "not for re-running the implementation plan from the beginning.",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        "Continue from the current working tree and inspect only the files",
-        "needed for the requested follow-up task.",
-        "Do not update requirements, design, plan, or test-plan documents",
-        "unless the operator explicitly asks you to.",
-        "If the follow-up work implies upstream requirements, design, plan, or",
-        "test-plan changes, report that clearly before ending the session.",
-        "Do not create git commits unless the operator explicitly asks you to",
-        "commit during this interactive session.",
+        *load_instruction(
+            "electroboy.workflows.software", "interactive-followup-coding-prompt-01.md"
+        )
+        .format(
+            requirements_path_1=requirements_path,
+            design_path_2=design_path,
+            plan_path_3=plan_path,
+            test_plan_path_4=test_plan_path,
+        )
+        .split("\n"),
     ]
     lines.extend(_coding_operator_instruction_lines(operator_messages))
     lines.extend(
         [
-            "",
-            "Before ending the session, summarize files changed, tests run,",
-            "and any remaining work.",
+            *load_instruction(
+                "electroboy.workflows.software",
+                "interactive-followup-coding-prompt-02.md",
+            ).split("\n"),
         ]
     )
     return "\n".join(lines)
@@ -9950,13 +9972,15 @@ def _phase_boundary_instruction_lines(
     phase_number: int,
 ) -> list[str]:
     lines = [
-        "",
-        "Active phase boundary:",
-        f"- Work only on implementation phase {phase_number}.",
-        f"- Use only plan rows and sections for Phase {phase_number} and PH{phase_number}-*.",
-        "- Do not implement, fix, test, or commit earlier or later phases.",
-        "- If the working tree already contains out-of-phase changes, leave",
-        "  them untouched and report the conflicting paths.",
+        *load_instruction(
+            "electroboy.workflows.software", "phase-boundary-instruction-lines-01.md"
+        )
+        .format(
+            phase_number_1=phase_number,
+            phase_number_2=phase_number,
+            phase_number_3=phase_number,
+        )
+        .split("\n"),
     ]
     lines.extend(
         _force_selected_phase_instruction_lines(
@@ -9978,39 +10002,31 @@ def _force_selected_phase_instruction_lines(
         return []
     reason = str(phase.get("force_reason", "")).strip()
     lines = [
-        "",
-        "Expert phase selection:",
-        f"- Operator force-selected implementation phase {phase_number}.",
+        *load_instruction(
+            "electroboy.workflows.software",
+            "force-selected-phase-instruction-lines-01.md",
+        )
+        .format(phase_number_1=phase_number)
+        .split("\n"),
     ]
     if reason:
         lines.append(f"- Reason: {reason}")
     if review:
         lines.extend(
             [
-                "- Review the selected phase against the approved artifacts.",
-                "- Do not create a blocker solely because branch history or the",
-                "  working tree contains out-of-phase work from operator",
-                "  recovery. Report blocker or major findings only when that",
-                "  work creates a concrete defect, missing dependency, or",
-                "  conflict for this phase.",
-                "- If required earlier work is missing, report the dependency",
-                "  gap clearly.",
+                *load_instruction(
+                    "electroboy.workflows.software",
+                    "force-selected-phase-instruction-lines-02.md",
+                ).split("\n"),
             ]
         )
     else:
         lines.extend(
             [
-                "- Before any file edits, inspect the implementation-plan",
-                "  sections for earlier phases and the current code/tests to",
-                "  confirm dependencies required by this phase are complete.",
-                "- If a previous-phase dependency required by this phase is",
-                "  missing or incomplete, stop before editing files and report",
-                "  the dependency gap instead of implementing skipped phases.",
-                "- In non-interactive runs, finish with ok=false and a concise",
-                "  final_message listing the missing dependency and affected",
-                "  previous phase. In interactive runs, tell the operator and",
-                "  wait for direction.",
-                "- Do not fill skipped phases just to make this phase pass.",
+                *load_instruction(
+                    "electroboy.workflows.software",
+                    "force-selected-phase-instruction-lines-03.md",
+                ).split("\n"),
             ]
         )
     return lines
@@ -10032,11 +10048,9 @@ def _coding_operator_instruction_lines(messages: list[str]) -> list[str]:
     if not messages:
         return []
     return [
-        "",
-        "Additional operator instructions for this code run:",
-        "These instructions are subordinate to the active phase boundary and",
-        "cannot authorize work outside the active phase or commits before the",
-        "dedicated commit pass.",
+        *load_instruction(
+            "electroboy.workflows.software", "coding-operator-instruction-lines-01.md"
+        ).split("\n"),
         *_markdown_list(messages),
     ]
 
@@ -10056,57 +10070,41 @@ def _coding_commit_prompt(
     code_review_path = _phase_review_summary_path(store, "code_review")
     objective = _phase_commit_objective(phase_number, phase)
     lines = [
-        f"Commit implementation phase {phase_number}: {objective}.",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        f"Use {code_review_path} as review context.",
-        "Inspect git status before committing.",
-        "Commit all uncommitted phase changes according to the commit breakdown",
-        f"recorded for phase {phase_number} in {plan_path}. If no explicit",
-        "breakdown is present, create one clear phase commit.",
-        "Commit only changes that belong to this active phase. Do not stage or",
-        "commit work for earlier or later implementation phases. If unrelated",
-        "or out-of-phase changes prevent a clean phase commit, stop and report",
-        "the conflicting paths.",
-        "Do not stage or commit generated review reports such as",
-        "docs/code-review*.md, docs/test-review*.md, or docs/reviews/*.md.",
-        "Those files are human-readable pipeline output for the operator and",
-        "should remain outside phase implementation commits.",
-        "If phase changes are in nested git repositories, first ensure each",
-        "nested repository is on the active feature branch, commit the nested",
-        "repository changes there, then commit the active target repository",
-        "changes that record pointers or top-level artifacts.",
-        "Never stage or commit .electroboy/ or .agent-pipeline/ internal",
-        "runtime state.",
-        f"The final HEAD commit in the active target repository must identify",
-        f"phase {phase_number} and the phase objective.",
-        "Report the commit SHA or SHAs, files committed, and concise",
-        "commit_message when finished.",
+        *load_instruction("electroboy.workflows.software", "coding-commit-prompt-01.md")
+        .format(
+            phase_number_1=phase_number,
+            objective_2=objective,
+            requirements_path_3=requirements_path,
+            design_path_4=design_path,
+            plan_path_5=plan_path,
+            test_plan_path_6=test_plan_path,
+            code_review_path_7=code_review_path,
+            phase_number_8=phase_number,
+            plan_path_9=plan_path,
+            phase_number_10=phase_number,
+        )
+        .split("\n"),
     ]
     if forced:
         lines[2:2] = [
-            "Operator requested this commit before the code-review gate passed.",
-            "Do not claim code review passed. Commit the current phase changes",
-            "as-is unless committing is impossible without a small metadata-only",
-            "update such as a submodule pointer after committing a nested",
-            "repository.",
-            "",
+            *load_instruction(
+                "electroboy.workflows.software", "coding-commit-prompt-02.md"
+            ).split("\n"),
         ]
         issues = open_review_issues or []
         lines.extend(
             [
-                "",
-                "Open blocker/major review issues at forced commit time:",
+                *load_instruction(
+                    "electroboy.workflows.software", "coding-commit-prompt-04.md"
+                ).split("\n"),
                 *_review_issue_prompt_lines(issues),
             ]
         )
     else:
         lines[2:2] = [
-            "Code review has passed. Do not change file contents",
-            "unless committing is impossible without a small metadata-only update",
-            "such as a submodule pointer after committing a nested repository.",
-            "",
+            *load_instruction(
+                "electroboy.workflows.software", "coding-commit-prompt-03.md"
+            ).split("\n"),
         ]
     lines.extend(_coding_operator_instruction_lines(operator_messages))
     return "\n".join(lines)
@@ -10124,50 +10122,55 @@ def _code_review_prompt(
     )
     force_selected = _phase_is_force_selected(store, phase_number)
     lines = [
-        f"Review implementation phase {phase_number}, attempt {attempt}.",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        "Review only the changes relevant to this phase.",
+        *load_instruction("electroboy.workflows.software", "code-review-prompt-01.md")
+        .format(
+            phase_number_1=phase_number,
+            attempt_2=attempt,
+            requirements_path_3=requirements_path,
+            design_path_4=design_path,
+            plan_path_5=plan_path,
+            test_plan_path_6=test_plan_path,
+        )
+        .split("\n"),
     ]
     if force_selected:
         lines.extend(
             [
-                "Treat implemented or committed work for another phase as a",
-                "blocker only when it creates a concrete defect, missing",
-                "dependency, or conflict for this selected phase.",
+                *load_instruction(
+                    "electroboy.workflows.software", "code-review-prompt-06.md"
+                ).split("\n"),
             ]
         )
     else:
         lines.extend(
             [
-                "Treat implemented or committed work for another implementation",
-                "phase as a blocker finding.",
+                *load_instruction(
+                    "electroboy.workflows.software", "code-review-prompt-07.md"
+                ).split("\n"),
             ]
         )
     blocking_policy = (
         [
-            "Only blocker findings are blocking for this run. Major and minor",
-            "findings are non-blocking follow-up items.",
+            *load_instruction(
+                "electroboy.workflows.software", "code-review-prompt-02.md"
+            ).split("\n"),
         ]
         if blockers_only
         else [
-            "Blocker and major findings are blocking. Minor findings are",
-            "non-blocking follow-up items.",
+            *load_instruction(
+                "electroboy.workflows.software", "code-review-prompt-03.md"
+            ).split("\n"),
         ]
     )
     lines.extend(
         [
-            "Do not modify files.",
-            "Classify every finding as blocker, major, or minor.",
+            *load_instruction(
+                "electroboy.workflows.software", "code-review-prompt-04.md"
+            ).split("\n"),
             *blocking_policy,
-            "Report every finding, including minor findings, as structured",
-            "review issues.",
-            "If a previously reported issue is fixed, report the same issue_id",
-            "with status verified.",
-            "Set ok to true when the review completes successfully, even when",
-            "you report findings. Set ok to false only when the review itself",
-            "cannot be completed.",
+            *load_instruction(
+                "electroboy.workflows.software", "code-review-prompt-05.md"
+            ).split("\n"),
         ]
     )
     lines.extend(
@@ -10185,8 +10188,10 @@ def _phase_review_operator_instruction_lines(messages: list[str]) -> list[str]:
     if not messages:
         return []
     return [
-        "",
-        "Additional operator instructions for this phase code review:",
+        *load_instruction(
+            "electroboy.workflows.software",
+            "phase-review-operator-instruction-lines-01.md",
+        ).split("\n"),
         *_markdown_list(messages),
     ]
 
@@ -10202,36 +10207,33 @@ def _validation_test_review_prompt(
     )
     blocking_policy = (
         [
-            "Only blocker findings are blocking for this run. Major and minor",
-            "findings are non-blocking follow-up items.",
+            *load_instruction(
+                "electroboy.workflows.software", "validation-test-review-prompt-01.md"
+            ).split("\n"),
         ]
         if blockers_only
         else [
-            "Blocker and major findings are blocking. Minor findings are",
-            "non-blocking follow-up items.",
+            *load_instruction(
+                "electroboy.workflows.software", "validation-test-review-prompt-02.md"
+            ).split("\n"),
         ]
     )
     return "\n".join(
         [
-            "Review the approved system test plan before final validation.",
-            "",
-            f"Use {requirements_path}, {design_path}, {plan_path}, and",
-            f"{test_plan_path} as the approved context.",
-            "Inspect the test plan, implemented tests, and relevant source code",
-            "to decide whether the validation plan is adequate for the current",
-            "implementation.",
-            "Do not modify files.",
-            "Classify every finding as blocker, major, or minor.",
+            *load_instruction(
+                "electroboy.workflows.software", "validation-test-review-prompt-03.md"
+            )
+            .format(
+                requirements_path_1=requirements_path,
+                design_path_2=design_path,
+                plan_path_3=plan_path,
+                test_plan_path_4=test_plan_path,
+            )
+            .split("\n"),
             *blocking_policy,
-            "Report missing, failing, weak, or misaligned coverage as",
-            "structured review issues.",
-            "If a previously reported issue is fixed, report the same issue_id",
-            "with status verified.",
-            "Set ok to true when the review completes successfully, even when",
-            "you report findings. Set ok to false only when the review itself",
-            "cannot be completed.",
-            "",
-            "Validation commands ElectroBoy will run after this review:",
+            *load_instruction(
+                "electroboy.workflows.software", "validation-test-review-prompt-04.md"
+            ).split("\n"),
             *_markdown_list(_validation_command_lines(commands)),
         ]
     )
@@ -10264,50 +10266,46 @@ def _range_code_review_prompt(
         _implementation_context_paths(store)
     )
     if len(commits) == 1:
-        review_line = f"Review commit {start_sha}."
-        order_line = "Review the listed commit using current repository context."
+        review_line = load_instruction(
+            "electroboy.workflows.software", "review-single.md"
+        ).format(start_sha=start_sha)
+        order_line = load_instruction(
+            "electroboy.workflows.software", "review-single-order.md"
+        )
     else:
-        review_line = f"Review commit range {start_sha}..{end_sha} inclusively."
-        order_line = (
-            "First inspect the final tree at the range end commit to understand "
-            "the final architecture and behavior. Then review each commit in "
-            "range order using that final-tree context."
+        review_line = load_instruction(
+            "electroboy.workflows.software", "review-range.md"
+        ).format(start_sha=start_sha, end_sha=end_sha)
+        order_line = load_instruction(
+            "electroboy.workflows.software", "review-range-order.md"
         )
     lines = [
         review_line,
-        f"This is {mode_label} attempt {attempt}.",
-        f"Fix mode: {_range_fix_mode_label(fix_mode)}.",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
+        *load_instruction(
+            "electroboy.workflows.software", "range-code-review-prompt-01.md"
+        )
+        .format(
+            mode_label_1=mode_label,
+            attempt_2=attempt,
+            range_fix_mode_label_fix_mode_3=_range_fix_mode_label(fix_mode),
+            requirements_path_4=requirements_path,
+            design_path_5=design_path,
+            plan_path_6=plan_path,
+            test_plan_path_7=test_plan_path,
+        )
+        .split("\n"),
         order_line,
-        "Evaluate whether each commit is coherent, reviewable, and aligned",
-        "with the approved requirements, detailed design, implementation plan,",
-        "and test plan.",
-        "Do not modify files.",
-        "Classify every finding as blocker, major, or minor.",
-        "Blocker and major findings are blocking. Minor findings are",
-        "non-blocking follow-up items.",
-        "Report every finding, including minor findings, as structured review",
-        "issues.",
-        "For each issue, set commit to the SHA of the commit that should be",
-        "changed. Use stable issue IDs that include the short commit SHA when",
-        "possible, for example RCR-ab12cd34-001.",
-        "If a previously reported issue is fixed, report the same issue_id",
-        "with status verified.",
-        "Set ok to true when the review completes successfully, even when",
-        "you report findings. Set ok to false only when the review itself",
-        "cannot be completed.",
-        "",
-        "Commits to review in order:",
+        *load_instruction(
+            "electroboy.workflows.software", "range-code-review-prompt-02.md"
+        ).split("\n"),
         *_markdown_list(_commit_review_lines(store.root, commits)),
     ]
     if fix_mode != "none":
         lines.extend(
             [
-                "",
-                "Fix mode is enabled. Review first; ElectroBoy will launch a",
-                "separate fix agent if blocker or major findings remain.",
+                *load_instruction(
+                    "electroboy.workflows.software", "range-code-review-prompt-03.md"
+                ).split("\n"),
             ]
         )
     lines.extend(_range_operator_instruction_lines(operator_messages))
@@ -10325,40 +10323,26 @@ def _codebase_code_review_prompt(
         _implementation_context_paths(store)
     )
     lines = [
-        "Review the current codebase.",
-        f"This is full codebase review attempt {attempt}.",
-        f"Fix mode: {_range_fix_mode_label(fix_mode)}.",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        f"Current HEAD commit: {head_sha}.",
-        "Inspect the full current tree, including tracked working tree edits",
-        "if any are present.",
-        "Evaluate whether the implementation is coherent and aligned with the",
-        "approved requirements, detailed design, implementation plan, and test",
-        "plan.",
-        "Do not modify files.",
-        "Classify every finding as blocker, major, or minor.",
-        "Blocker and major findings are blocking. Minor findings are",
-        "non-blocking follow-up items.",
-        "Report every finding, including minor findings, as structured review",
-        "issues.",
-        "If a finding is tied to a specific commit, set commit to that SHA.",
-        "If it is not tied to a specific commit, omit commit or set it to HEAD.",
-        "Use stable issue IDs prefixed with CODEBASE-, for example",
-        "CODEBASE-001.",
-        "If a previously reported issue is fixed, report the same issue_id",
-        "with status verified.",
-        "Set ok to true when the review completes successfully, even when",
-        "you report findings. Set ok to false only when the review itself",
-        "cannot be completed.",
+        *load_instruction(
+            "electroboy.workflows.software", "codebase-code-review-prompt-01.md"
+        )
+        .format(
+            attempt_1=attempt,
+            range_fix_mode_label_fix_mode_2=_range_fix_mode_label(fix_mode),
+            requirements_path_3=requirements_path,
+            design_path_4=design_path,
+            plan_path_5=plan_path,
+            test_plan_path_6=test_plan_path,
+            head_sha_7=head_sha,
+        )
+        .split("\n"),
     ]
     if fix_mode != "none":
         lines.extend(
             [
-                "",
-                "Fix mode is enabled. Review first; ElectroBoy will launch a",
-                "separate fix agent if blocker or major findings remain.",
+                *load_instruction(
+                    "electroboy.workflows.software", "codebase-code-review-prompt-02.md"
+                ).split("\n"),
             ]
         )
     lines.extend(_range_operator_instruction_lines(operator_messages))
@@ -10378,35 +10362,27 @@ def _codebase_code_fix_prompt(
         _implementation_context_paths(store)
     )
     lines = [
-        "Fix full-codebase code-review findings as follow-up commits.",
-        "Address blocker and major findings by creating one or more new",
-        "commits after the current HEAD.",
-        "Do not amend, rebase, squash, or otherwise rewrite existing commits.",
-        "Keep follow-up commits focused on the recorded blocker and major",
-        "findings.",
-        f"This is full-codebase fix attempt {attempt}.",
-        "Fix mode: follow-up.",
-        "",
-        f"Current HEAD before fixes: {head_sha}",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        f"Use {summary_path} and internal issue file {issue_file} as review",
-        "context.",
-        "Do not rewrite existing commits.",
-        "Leave the working tree clean when finished.",
+        *load_instruction(
+            "electroboy.workflows.software", "codebase-code-fix-prompt-01.md"
+        )
+        .format(
+            attempt_1=attempt,
+            head_sha_2=head_sha,
+            requirements_path_3=requirements_path,
+            design_path_4=design_path,
+            plan_path_5=plan_path,
+            test_plan_path_6=test_plan_path,
+            summary_path_7=summary_path,
+            issue_file_8=issue_file,
+        )
+        .split("\n"),
     ]
     if resume_state.dirty_paths:
         lines.extend(
             [
-                "",
-                "This fix pass is resuming after an interrupted previous fix",
-                "attempt. The tracked working tree already contains partial",
-                "fix edits. Inspect these changes before editing, preserve",
-                "useful work, avoid repeating fixes, and include them in the",
-                "follow-up commits.",
-                "",
-                "Dirty tracked paths from the interrupted fix attempt:",
+                *load_instruction(
+                    "electroboy.workflows.software", "codebase-code-fix-prompt-02.md"
+                ).split("\n"),
                 *_markdown_list(resume_state.dirty_paths),
             ]
         )
@@ -10432,56 +10408,41 @@ def _range_code_fix_prompt(
     base_text = base_sha or "root commit has no parent"
     if fix_mode == "followup":
         mode_lines = [
-            "Fix code-review findings as follow-up commits for the current HEAD range.",
-            "Address blocker and major findings by creating one or more new",
-            "commits after the current range end.",
-            "Do not amend, rebase, squash, or otherwise rewrite commits in the",
-            "reviewed range.",
-            "Keep follow-up commits focused on the recorded blocker and major",
-            "findings.",
+            *load_instruction(
+                "electroboy.workflows.software", "range-code-fix-prompt-02.md"
+            ).split("\n"),
         ]
     else:
         mode_lines = [
-            "Fix code-review findings in place for the current HEAD commit range.",
-            "Address blocker and major findings by modifying the specific commit",
-            "identified on each issue. Use an in-place history rewrite such as",
-            "interactive rebase, fixup, or amend so the fixes land in the",
-            "offending commits.",
-            "Do not create follow-up fix commits at the end of the range.",
+            *load_instruction(
+                "electroboy.workflows.software", "range-code-fix-prompt-03.md"
+            ).split("\n"),
         ]
     lines = [
         *mode_lines,
-        f"This is range fix attempt {attempt}.",
-        f"Fix mode: {_range_fix_mode_label(fix_mode)}.",
-        "",
-        f"Range base parent: {base_text}",
-        f"Current range end before fixes: {end_sha}",
-        "",
-        f"Use {requirements_path}, {design_path}, {plan_path}, and",
-        f"{test_plan_path} when present as the approved context.",
-        f"Use {summary_path} and internal issue file {issue_file} as review",
-        "context.",
-        "Do not modify commits before the range base parent.",
-        "Do not rewrite unrelated commits outside the listed range.",
-        "If rebase, amend, or merge conflicts occur, inspect both sides and",
-        "resolve them according to the approved context, review findings, and",
-        "current repository behavior. Do not stop merely because conflicts",
-        "occur.",
-        "Continue the amend or rebase workflow until it succeeds.",
-        "Leave the working tree clean when finished.",
+        *load_instruction(
+            "electroboy.workflows.software", "range-code-fix-prompt-01.md"
+        )
+        .format(
+            attempt_1=attempt,
+            range_fix_mode_label_fix_mode_2=_range_fix_mode_label(fix_mode),
+            base_text_3=base_text,
+            end_sha_4=end_sha,
+            requirements_path_5=requirements_path,
+            design_path_6=design_path,
+            plan_path_7=plan_path,
+            test_plan_path_8=test_plan_path,
+            summary_path_9=summary_path,
+            issue_file_10=issue_file,
+        )
+        .split("\n"),
     ]
     if resume_state.rebase_state:
         lines.extend(
             [
-                "",
-                "This fix pass is resuming while an in-place rewrite/rebase",
-                "is already in progress. Do not start a new rebase from",
-                "scratch. Inspect the current repository state, resolve the",
-                "current conflicts, stage resolved paths, and continue the",
-                "existing rebase until it completes. If later rebase conflicts",
-                "occur, resolve them and continue again.",
-                "",
-                "Current rebase state:",
+                *load_instruction(
+                    "electroboy.workflows.software", "range-code-fix-prompt-05.md"
+                ).split("\n"),
                 *_markdown_list(
                     _range_rebase_state_prompt_lines(resume_state.rebase_state)
                 ),
@@ -10490,22 +10451,18 @@ def _range_code_fix_prompt(
     if resume_state.dirty_paths:
         lines.extend(
             [
-                "",
-                "This fix pass is resuming after an interrupted previous fix",
-                "attempt. The tracked working tree already contains partial",
-                "fix edits. Inspect these changes before editing, preserve",
-                "useful work, avoid repeating fixes, and include them in the",
-                "final corrected commits.",
-                "",
-                "Dirty tracked paths from the interrupted fix attempt:",
+                *load_instruction(
+                    "electroboy.workflows.software", "range-code-fix-prompt-06.md"
+                ).split("\n"),
                 *_markdown_list(resume_state.dirty_paths),
             ]
         )
     lines.extend(
         [
-        "",
-        "Commits in the range before fixes:",
-        *_markdown_list(_commit_review_lines(store.root, commits)),
+            *load_instruction(
+                "electroboy.workflows.software", "range-code-fix-prompt-04.md"
+            ).split("\n"),
+            *_markdown_list(_commit_review_lines(store.root, commits)),
         ]
     )
     lines.extend(_range_operator_instruction_lines(operator_messages))
@@ -10516,8 +10473,9 @@ def _range_operator_instruction_lines(messages: list[str]) -> list[str]:
     if not messages:
         return []
     return [
-        "",
-        "Additional operator instructions for this range review:",
+        *load_instruction(
+            "electroboy.workflows.software", "range-operator-instruction-lines-01.md"
+        ).split("\n"),
         *_markdown_list(messages),
     ]
 
@@ -10529,22 +10487,28 @@ def _documentation_prompt(store: StateStore, target: str | None = None) -> str:
     target_lines = []
     if target:
         target_lines = [
-            "",
-            f"Primary documentation target: {target}.",
-            "Focus edits on that target unless the operator asks otherwise.",
+            *load_instruction(
+                "electroboy.workflows.software", "documentation-prompt-01.md"
+            )
+            .format(target_1=target)
+            .split("\n"),
         ]
     return "\n".join(
         [
-            "Review final documentation against the completed codebase.",
-            "",
-            f"Use {requirements_path}, {design_path}, {plan_path},",
-            f"{test_plan_path}, README.md, and docs/api.md as context.",
-            "Limit documentation edits to README.md and docs/api.md unless the",
-            "operator explicitly asks for another change.",
+            *load_instruction(
+                "electroboy.workflows.software", "documentation-prompt-02.md"
+            )
+            .format(
+                requirements_path_1=requirements_path,
+                design_path_2=design_path,
+                plan_path_3=plan_path,
+                test_plan_path_4=test_plan_path,
+            )
+            .split("\n"),
             *target_lines,
-            "If requirements, design, plan, or test-plan artifacts need to",
-            "change, report the required upstream change and why.",
-            "Report files changed and a concise commit_message when finished.",
+            *load_instruction(
+                "electroboy.workflows.software", "documentation-prompt-03.md"
+            ).split("\n"),
         ]
     )
 
@@ -10553,19 +10517,17 @@ def _documentation_sidecar_prompt(target: str | None = None) -> str:
     target_lines = []
     if target:
         target_lines = [
-            "",
-            f"Selected documentation target: {target}.",
-            "Treat that target as the document currently displayed in the GUI.",
-            "Do not create, rewrite, or update it until the operator explicitly asks.",
+            *load_instruction(
+                "electroboy.workflows.software", "documentation-sidecar-prompt-01.md"
+            )
+            .format(target_1=target)
+            .split("\n"),
         ]
     return "\n".join(
         [
-            "Read the project documentation under docs/ and wait for operator instructions.",
-            "",
-            "Do not proactively create, rewrite, or update documentation.",
-            "Do not review or edit README.md, docs/api.md, requirements, design,",
-            "implementation-plan, or test-plan artifacts unless the operator",
-            "explicitly asks for that specific work.",
+            *load_instruction(
+                "electroboy.workflows.software", "documentation-sidecar-prompt-02.md"
+            ).split("\n"),
             *target_lines,
         ]
     )
@@ -12685,8 +12647,14 @@ def _format_rebase_state(state: dict[str, str]) -> str:
 
 def _range_rebase_state_prompt_lines(state: dict[str, str]) -> list[str]:
     lines = [
-        f"kind: {state.get('kind', 'unknown')}",
-        f"path: {state.get('path', 'unknown')}",
+        *load_instruction(
+            "electroboy.workflows.software", "range-rebase-state-prompt-lines-01.md"
+        )
+        .format(
+            state_get_kind_unknown_1=state.get("kind", "unknown"),
+            state_get_path_unknown_2=state.get("path", "unknown"),
+        )
+        .split("\n"),
     ]
     if state.get("msgnum") and state.get("end"):
         lines.append(f"progress: {state['msgnum']}/{state['end']}")

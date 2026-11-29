@@ -13,7 +13,6 @@ from http import HTTPStatus
 from pathlib import Path
 from uuid import uuid4
 
-from electroboy.runtime import interactive_command
 from electroboy.artifact_types import (
     DOCUMENT_TYPE_CORKBOARD,
     DOCUMENT_TYPE_MARKDOWN,
@@ -21,10 +20,12 @@ from electroboy.artifact_types import (
     document_type_from_path,
     normalize_document_type,
 )
+from electroboy.instructions import load_instruction
 from electroboy.modules.document_service import (
     _document_starter_markdown,
     _document_target_path,
 )
+from electroboy.runtime import interactive_command
 from electroboy.service.commands import electroboy_command
 from electroboy.state_store import StateError
 
@@ -5918,23 +5919,8 @@ def _creative_writing_command(
 
 def _creative_writing_prompt(active_target: dict[str, str] | None = None) -> str:
     target_lines = _creative_writing_target_prompt_lines(active_target)
-    return "\n".join(
-        [
-            "Act as a creative writing collaborator inside this project.",
-            "",
-            "The writer may move fluidly among chapters, character notes,",
-            "corkboard ideas, reviews, research, and scratchpad notes.",
-            "Markdown files are the source of truth for prose and notes.",
-            "Use docs/corkboard-api.md for corkboard operations.",
-            "Do not edit corkboard JSON directly unless the writer asks.",
-            "Do not rewrite or reorganize files until the writer asks.",
-            "When asked to write or revise without naming a different file,",
-            "work in the active target.",
-            "Use scratchpad/scratchpad.md as optional context for rough notes.",
-            "Keep responses concise unless the writer asks for a draft.",
-            *target_lines,
-        ]
-    )
+    base = load_instruction("electroboy.modules", "creative-writing.md")
+    return "\n".join([*base.split("\n"), *target_lines])
 
 
 def _creative_writing_target_prompt_lines(
@@ -5945,31 +5931,31 @@ def _creative_writing_target_prompt_lines(
     target_type = active_target.get("type", "")
     target_path = active_target.get("path", "")
     if target_type == "document":
-        return [
-            "",
-            f"Current active target: document {target_path}.",
-            "Treat it as the document displayed in the middle pane.",
-        ]
+        return (
+            load_instruction("electroboy.modules", "creative-target-document.md")
+            .format(target_path=target_path)
+            .split("\n")
+        )
     if target_type == "freeform-corkboard":
-        return [
-            "",
-            f"Current active target: freeform corkboard {target_path}.",
-            "This board contains arbitrary cards with x/y positions.",
-            "Use `electroboy corkboard` commands from docs/corkboard-api.md",
-            "for card additions, edits, moves, resizing, connectors, and deletes.",
-        ]
+        return (
+            load_instruction(
+                "electroboy.modules", "creative-target-freeform-corkboard.md"
+            )
+            .format(target_path=target_path)
+            .split("\n")
+        )
     if target_type == "folder-corkboard":
-        return [
-            "",
-            f"Current active target: folder corkboard {target_path}.",
-            "This board is backed by that folder's files and subfolders.",
-            "Use `electroboy corkboard folder` commands for notes and order.",
-            "Create, delete, or rename files only when the writer asks.",
-        ]
+        return (
+            load_instruction(
+                "electroboy.modules", "creative-target-folder-corkboard.md"
+            )
+            .format(target_path=target_path)
+            .split("\n")
+        )
     if target_type == "mind-map":
-        return [
-            "",
-            f"Current active target: mind map {target_path}.",
-            "Treat it as the mind-map document displayed in the planning pane.",
-        ]
+        return (
+            load_instruction("electroboy.modules", "creative-target-mind-map.md")
+            .format(target_path=target_path)
+            .split("\n")
+        )
     return []

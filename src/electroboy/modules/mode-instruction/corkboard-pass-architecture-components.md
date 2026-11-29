@@ -1,0 +1,1 @@
+Identify components, responsibilities, public boundaries, and architectural flow. Connect a component to another only when a dependency or invocation exists.

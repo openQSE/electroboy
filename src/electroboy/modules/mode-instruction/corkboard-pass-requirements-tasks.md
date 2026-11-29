@@ -1,0 +1,1 @@
+Extract requirements, implementation tasks, decisions, and risks. Order prerequisites before dependents and connect only genuine dependency relationships.

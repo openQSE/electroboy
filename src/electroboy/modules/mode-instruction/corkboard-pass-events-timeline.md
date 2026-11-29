@@ -1,0 +1,1 @@
+Extract events in chronological order, including parallel timelines when present. Connect causes to consequences and distinguish event, timeline, and storyline roles.

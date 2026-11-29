@@ -598,3 +598,73 @@ finally:
         assert workflow_asset in payload["index"]
     else:
         assert "js/workflows/" not in payload["index"]
+
+
+@pytest.mark.parametrize(
+    ("package", "resource_dirs"),
+    [
+        (
+            "electroboy-core",
+            (
+                "electroboy/service/mode-instruction",
+                "electroboy/adapters/mode-instruction",
+            ),
+        ),
+        ("electroboy-modules", ("electroboy/modules/mode-instruction",)),
+        (
+            "electroboy-workflow-software",
+            ("electroboy/workflows/software/mode-instruction",),
+        ),
+        (
+            "electroboy-workflow-code-learner",
+            ("electroboy/workflows/code_learner/mode-instruction",),
+        ),
+    ],
+)
+def test_instruction_resources_are_in_owning_wheel(
+    production_wheels, package, resource_dirs
+):
+    from zipfile import ZipFile
+
+    with ZipFile(production_wheels[package]) as wheel:
+        for directory in resource_dirs:
+            sources = sorted((ROOT / "src" / directory).glob("*.md"))
+            assert sources, directory
+            for source in sources:
+                resource = f"{directory}/{source.name}"
+                assert wheel.read(resource) == source.read_bytes()
+
+
+def test_instruction_loader_works_in_split_installation(production_wheels, tmp_path):
+    site_dir = tmp_path / "site"
+    install_packages(
+        site_dir,
+        production_wheels,
+        (
+            "electroboy-core",
+            "electroboy-modules",
+            "electroboy-workflow-software",
+            "electroboy-workflow-code-learner",
+        ),
+    )
+    script = """
+from electroboy.instructions import load_instruction
+assert 'Return only' in load_instruction('electroboy.adapters', 'json-schema.md')
+assert 'creative writing collaborator' in load_instruction('electroboy.modules', 'creative-writing.md')
+assert 'ad-hoc agent' in load_instruction('electroboy.workflows.software', 'ad-hoc.md')
+assert 'Code Learner' in load_instruction('electroboy.workflows.code_learner', 'shared-instructions.md')
+"""
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(site_dir)
+    environment["PYTHONNOUSERSITE"] = "1"
+    result = subprocess.run(
+        [sys.executable, "-S", "-c", script],
+        cwd=tmp_path,
+        env=environment,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout

@@ -1,0 +1,1 @@
+Identify important characters, motivations, goals, conflicts, changes, and relationships. Use causal connectors for influence, conflict, revelation, or change.

@@ -1,0 +1,1 @@
+Analyze the project as a whole using the supplied source manifest.

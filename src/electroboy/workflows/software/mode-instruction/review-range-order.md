@@ -1,0 +1,1 @@
+First inspect the final tree at the range end commit to understand the final architecture and behavior. Then review each commit in range order using that final-tree context.

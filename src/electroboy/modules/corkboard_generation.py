@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from electroboy.adapters.base import AgentInvocation, AgentRuntime
+from electroboy.instructions import load_instruction
 from electroboy.runtime import runtime_for_role
 from electroboy.service.corkboard import CorkboardProvider
 from electroboy.service.services import ServiceServices
@@ -375,9 +376,11 @@ def _prompt(
     creative = workflow_id == "creative-writing"
     domain = "creative writing" if creative else "software"
     scope_instruction = (
-        f'Analyze only the project-relative file "{scope["path"]}".'
+        load_instruction("electroboy.modules", "corkboard-file-scope.md").format(
+            path=scope["path"]
+        )
         if scope["type"] == "file"
-        else "Analyze the project as a whole using the supplied source manifest."
+        else load_instruction("electroboy.modules", "corkboard-project-scope.md")
     )
     if pass_definition["id"] == "save-the-cat":
         manifest_text = "\n".join(f"- {path}" for path in manifest)
@@ -385,145 +388,42 @@ def _prompt(
             f"- {row['label']}: " + ", ".join(beat_id for beat_id, _, _ in row["beats"])
             for row in SAVE_THE_CAT_ROWS
         )
-        return f"""You are generating an ElectroBoy Save the Cat corkboard from
-creative writing source material.
-
-Use $save-the-cat-story-structure if it is available. {scope_instruction}
-Map source-supported story events onto this exact four-row board, progressing left
-to right within each row:
-{beat_rows}
-
-The five Act 3 beats before final-image are the five sub-beats of Finale. Broad beats
-such as setup, debate, fun-and-games, and bad-guys-close-in may contain any number
-of cards; do not collapse a sequence of distinct scenes into one vague card.
-
-Read the source files, but do not modify any file and do not run destructive commands.
-While working, emit a concise one-line commentary update whenever your activity
-changes so the user can follow the analysis. Do not repeat an unchanged status.
-Return exactly one JSON object with this shape and no Markdown fence:
-{{
-  "title": "concise board title",
-  "cards": [
-    {{
-      "id": "stable-short-id",
-      "title": "short source-supported scene or beat title",
-      "note": "concise explanation of how this event performs the beat",
-      "role": "scene, story, storyline, timeline, event, or character",
-      "beat": "one exact beat id from the rows above",
-      "sequence": 1,
-      "lane": "optional storyline or character arc",
-      "source_path": "project-relative source path"
-    }}
-  ],
-  "missing_beats": [
-    {{
-      "beat": "an exact unrepresented beat id",
-      "suggestion": "a concrete story-specific possibility for this missing function"
-    }}
-  ],
-  "connectors": [
-    {{
-      "source": "source-card-id",
-      "target": "target-card-id",
-      "relation": "short causal relation",
-      "label": "optional connector label"
-    }}
-  ]
-}}
-
-Rules:
-- Return between 1 and {MAX_SAVE_THE_CAT_CARDS} source-supported cards.
-- Include every absent beat in missing_beats. Do not invent an event as source fact.
-- Keep titles compact and notes specific.
-- Do not prefix titles with sequence numbers; the service adds visible numbering.
-- Sequence preserves narrative order within a beat.
-- Do not return x or y values; the service assigns the four fixed rows.
-- Include only connectors supported by the source; adjacency alone is not causality.
-- Every source_path must be one of the paths below.
-
-Source manifest:
-{manifest_text}
-"""
+        return load_instruction(
+            "electroboy.modules", "corkboard-save-the-cat.md"
+        ).format(
+            scope_instruction_1=scope_instruction,
+            beat_rows_2=beat_rows,
+            MAX_SAVE_THE_CAT_CARDS_3=MAX_SAVE_THE_CAT_CARDS,
+            manifest_text_4=manifest_text,
+        )
     pass_instructions = {
         "story-scenes": (
-            "Break the content into meaningful scenes, beats, ideas, and storylines. "
-            "Preserve narrative order. Distinguish timeline/event cards from storyline "
-            "cards using role values, and connect cards only where one causally "
-            "affects another."
+            load_instruction("electroboy.modules", "corkboard-pass-story-scenes.md")
         ),
         "characters": (
-            "Identify important characters, motivations, goals, conflicts, changes, "
-            "and relationships. Use causal connectors for influence, conflict, "
-            "revelation, or change."
+            load_instruction("electroboy.modules", "corkboard-pass-characters.md")
         ),
         "events-timeline": (
-            "Extract events in chronological order, including parallel timelines "
-            "when present. Connect causes to consequences and distinguish event, "
-            "timeline, and storyline roles."
+            load_instruction("electroboy.modules", "corkboard-pass-events-timeline.md")
         ),
         "architecture-components": (
-            "Identify components, responsibilities, public boundaries, and "
-            "architectural flow. Connect a component to another only when a "
-            "dependency or invocation exists."
+            load_instruction(
+                "electroboy.modules", "corkboard-pass-architecture-components.md"
+            )
         ),
         "dependencies-data-flow": (
-            "Trace dependencies and data or control flow from inputs toward outputs. "
-            "Use causal connectors and order cards from left to right."
+            load_instruction(
+                "electroboy.modules", "corkboard-pass-dependencies-data-flow.md"
+            )
         ),
         "requirements-tasks": (
-            "Extract requirements, implementation tasks, decisions, and risks. "
-            "Order prerequisites before dependents and connect only genuine "
-            "dependency relationships."
+            load_instruction(
+                "electroboy.modules", "corkboard-pass-requirements-tasks.md"
+            )
         ),
     }[pass_definition["id"]]
     manifest_text = "\n".join(f"- {path}" for path in manifest)
-    return f"""You are generating an ElectroBoy corkboard from {domain} source material.
-
-{scope_instruction}
-Generation pass: {pass_definition['label']}.
-{pass_instructions}
-
-Read the source files, but do not modify any file and do not run destructive commands.
-While working, emit a concise one-line commentary update whenever your activity
-changes so the user can follow the analysis. Do not repeat an unchanged status.
-Return exactly one JSON object with this shape and no Markdown fence:
-{{
-  "title": "concise board title",
-  "cards": [
-    {{
-      "id": "stable-short-id",
-      "title": "short card title",
-      "note": "concise useful summary",
-      "role": "semantic role",
-      "sequence": 1,
-      "lane": "storyline, timeline, character arc, or subsystem",
-      "source_path": "project-relative source path"
-    }}
-  ],
-  "connectors": [
-    {{
-      "source": "source-card-id",
-      "target": "target-card-id",
-      "relation": "short causal relation",
-      "label": "optional connector label"
-    }}
-  ]
-}}
-
-Rules:
-- Return between 1 and {MAX_GENERATED_CARDS} cards.
-- Keep titles compact and notes specific.
-- Do not prefix titles with sequence numbers; the service adds visible numbering.
-- Sequence must increase in reading, narrative, chronological, dependency,
-  or data-flow order.
-- The service computes collision-free coordinates; do not return x or y values.
-- Use consistent lane names.
-- Include only connectors supported by the source; adjacency alone is not causality.
-- Every source_path must be one of the paths below.
-
-Source manifest:
-{manifest_text}
-"""
+    return load_instruction('electroboy.modules', 'corkboard-generation.md').format(domain_1=domain, scope_instruction_2=scope_instruction, pass_definition_label_3=pass_definition['label'], pass_instructions_4=pass_instructions, MAX_GENERATED_CARDS_5=MAX_GENERATED_CARDS, manifest_text_6=manifest_text)
 
 
 def _json_plan(result: object) -> dict[str, object]:

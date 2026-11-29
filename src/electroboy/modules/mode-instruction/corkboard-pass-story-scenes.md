@@ -1,0 +1,1 @@
+Break the content into meaningful scenes, beats, ideas, and storylines. Preserve narrative order. Distinguish timeline/event cards from storyline cards using role values, and connect cards only where one causally affects another.

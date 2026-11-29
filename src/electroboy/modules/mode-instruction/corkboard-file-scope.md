@@ -1,0 +1,1 @@
+Analyze only the project-relative file "{path}".
