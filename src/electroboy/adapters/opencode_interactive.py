@@ -18,8 +18,8 @@ def opencode_interactive_command(
     args: Iterable[str] = (),
     sandbox: str = "workspace-write",
 ) -> list[str]:
-    # mini uses the process working directory as its project root.
-    return [executable, "mini", *args]
+    # Full-screen TUI uses the process working directory as its project root.
+    return [executable, *args]
 
 
 class OpenCodeInteractiveRuntime(InteractiveCliRuntime):

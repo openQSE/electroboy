@@ -2,11 +2,10 @@
   "mouse": false,
   "theme": {"mode": "system"},
   "session": {
-    "sidebar": "hide",
-    "scrollbar": false,
-    "thinking": "hide",
+    "sidebar": "auto",
+    "scrollbar": true,
+    "thinking": "show",
     "markdown": "rendered"
   },
-  "terminal": {"copy": "manual"},
-  "mini": {"tools": "show", "footer": "show", "thinking": "show"}
+  "terminal": {"copy": "manual"}
 }
