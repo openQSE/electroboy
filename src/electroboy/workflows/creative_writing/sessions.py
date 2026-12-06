@@ -16,6 +16,8 @@ from electroboy.adapters.codex_sessions import (
     codex_session_paths,
     codex_sessions_directory,
 )
+from electroboy.modules.session_history import read_session_catalog
+from electroboy.service.sessions import AgentSessionError
 from electroboy.service.agent_backend import migrate_agent_selection
 from electroboy.service.agent_migration import migrate_session_catalog, preserve_unresolved_selection
 
@@ -503,3 +505,37 @@ def _upsert_catalog_entry(
             )
         ],
     ]
+
+
+def creative_catalog_tree(
+    service_root: Path, project_root: Path, scope_key: str, session_ids: set[str],
+) -> list[dict]:
+    with _CATALOG_LOCK:
+        entries = [
+            entry for entry in read_session_catalog(_catalog_path(service_root))
+            if isinstance(entry, dict)
+            and _entry_project_root(entry) == project_root.resolve()
+            and entry.get("provider_session_id") in session_ids
+        ]
+    if any(entry.get("scope_key") != scope_key for entry in entries):
+        raise AgentSessionError("A related catalog entry belongs to another creative scope.")
+    return entries
+
+
+def remove_creative_catalog_sessions(
+    service_root: Path, project_root: Path, scope_key: str, session_ids: set[str], binary: str,
+) -> None:
+    with _CATALOG_LOCK:
+        path = _catalog_path(service_root)
+        if not path.exists():
+            return
+        entries = read_session_catalog(path)
+        _save_catalog(service_root, {"sessions": [
+            entry for entry in entries
+            if isinstance(entry, dict) and not (
+                _entry_project_root(entry) == project_root.resolve()
+                and entry.get("scope_key") == scope_key
+                and entry.get("provider_session_id") in session_ids
+                and entry.get("provider_binary") == binary
+            )
+        ]})

@@ -23,17 +23,3 @@
 .stage-completion-error .stage-completion-title {
   color: var(--theme-error, #ffb4bd);
 }
-
-.ad-hoc-clear-form {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-.ad-hoc-clear-content {
-  padding: 14px 18px;
-  overflow: auto;
-}
-
-.ad-hoc-clear-content p { margin: 0 0 0.75rem; }
-.ad-hoc-clear-list { margin: 0.75rem 0; }
-.ad-hoc-delete-label { display: block; margin: 0.75rem 0; }
-.ad-hoc-delete-warning[hidden], .ad-hoc-clear-error[hidden] { display: none; }

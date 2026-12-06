@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from http import HTTPStatus
 
+from electroboy.modules.agent_sessions import session_history_request
 from electroboy.service.http import JsonResponse, ServiceResponse, StreamResponse
 from electroboy.service.registry import RouteDefinition, RouteHandler
 from electroboy.service.routes import RouteRequest
@@ -248,17 +249,7 @@ def _ad_hoc_sessions(request: RouteRequest) -> ServiceResponse:
 
 def _clear_ad_hoc_sessions(request: RouteRequest) -> ServiceResponse:
     try:
-        if not request.params.get("workspace_id") or not request.workspace_id:
-            raise ValueError("A workspace lease is required.")
-        request.services.workspaces.validate(
-            request.workspace_id,
-            request.connection_id,
-            request.lease_token,
-        )
-        payload = request.body()
-        binary = payload.get("agent_binary")
-        if not isinstance(binary, str) or not binary:
-            raise ValueError("Select an agent before clearing history.")
+        payload, binary = session_history_request(request)
         return JsonResponse(
             _controller(request).clear_ad_hoc_sessions(
                 request.context_id,

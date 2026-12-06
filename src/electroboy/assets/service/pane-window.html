@@ -1829,6 +1829,7 @@
       label.className = "pane-session-option";
       const input = document.createElement("input");
       input.type = "radio";
+      input.disabled = Boolean(session.deletion_pending);
       input.name = "pane-creative-session";
       input.value = paneCreativeSessionOptionValue(session);
       input.id = `pane-creative-session-${index}`;
@@ -1844,7 +1845,7 @@
       const serviceId = String(
         session.electroboy_session_id || session.session_id || "",
       );
-      details.textContent = [
+      details.textContent = session.deletion_pending ? `Deletion incomplete · ${providerId}` : [
         status,
         paneCreativeSessionDate(session),
         providerId || serviceId,
@@ -1892,6 +1893,7 @@
           </fieldset>
           <p class="pane-session-error" role="alert" hidden></p>
           <footer class="pane-session-footer">
+            <button type="button" class="ad-hoc-clear-open">Clear history</button>
             <button type="button" class="pane-session-cancel">Cancel</button>
             <button type="submit" class="pane-session-submit">Start</button>
           </footer>
@@ -1924,9 +1926,11 @@
       `;
       heading.textContent = "Start document agent";
       let historyRevision = 0;
+      let clearHistory;
       async function refreshHistory(binary) {
         const revision = ++historyRevision;
         submit.disabled = true;
+        clearHistory?.setSessions([]);
         const params = new URLSearchParams(paneCreativeSessionQuery(activeTarget));
         params.set("agent_binary", binary);
         const response = await fetch(contextUrl(`/api/creative/agent/sessions?${params}`),
@@ -1936,6 +1940,7 @@
         if (revision !== historyRevision) return;
         const sessions = Array.isArray(payload.sessions)
           ? payload.sessions.filter(paneCreativeSessionCanContinue) : [];
+        clearHistory?.setSessions(sessions);
         summary.textContent = payload.document_path
           ? `Sessions scoped to ${payload.document_path}.`
           : `Sessions scoped to ${activeTarget.path}.`;
@@ -1953,6 +1958,14 @@
           });
         },
       );
+      clearHistory = window.ElectroBoyAgentPaneTools.configureClearHistory({
+        dialog, submit, error, contextUrl, refreshHistory,
+        endpoint: "/api/creative/agent/sessions/clear",
+        scope: { scope: "document", active_target: activeTarget },
+        getContextId: () => contextId,
+        getAgentSelect: () => agentSelect,
+        renderOption: paneCreativeSessionOption,
+      });
       await refreshHistory(agentSelect.value);
       customInput.value = "";
       error.hidden = true;
@@ -1972,6 +1985,7 @@
 
       return new Promise((resolve) => {
         const finish = (choice) => {
+          if (!clearHistory.dismiss()) return;
           dialog.close();
           resolve(choice);
         };

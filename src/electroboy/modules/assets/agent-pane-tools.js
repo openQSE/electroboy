@@ -536,7 +536,157 @@
     return { refresh };
   }
 
+  function ensureClearHistoryDialog(chooser) {
+    const existing = chooser.querySelector(".ad-hoc-clear-dialog");
+    if (existing) return existing;
+    const dialog = document.createElement("dialog");
+    dialog.className = "ad-hoc-session-dialog pane-session-dialog ad-hoc-clear-dialog";
+    dialog.setAttribute("aria-label", "Clear session history");
+    dialog.innerHTML = `
+      <div class="ad-hoc-session-form pane-session-form ad-hoc-clear-form">
+        <header class="ad-hoc-session-header pane-session-header">
+          <div><h2>Clear session history</h2>
+            <p>Select completed sessions for this project and agent.</p></div>
+        </header>
+        <div class="ad-hoc-clear-content">
+          <p>Selected sessions will be removed from the list. Running sessions are kept.
+            Conversations and transcripts are kept unless the box below is checked.</p>
+          <button type="button" class="ad-hoc-clear-select-all">Select all</button>
+          <div class="ad-hoc-session-list ad-hoc-clear-list"></div>
+          <label class="ad-hoc-delete-label"><input type="checkbox" class="ad-hoc-delete-history"> Also delete session history</label>
+          <p class="ad-hoc-delete-warning" hidden>Permanent deletion removes provider conversations,
+            child sessions, and ElectroBoy transcripts, including children that are not selected.
+            This cannot be undone.</p>
+          <p class="ad-hoc-clear-error" role="alert" hidden></p>
+        </div>
+        <footer class="ad-hoc-session-footer pane-session-footer">
+          <button type="button" class="ad-hoc-clear-cancel">Cancel</button>
+          <button type="button" class="ad-hoc-clear-confirm" disabled>Clear selected</button>
+        </footer>
+      </div>`;
+    chooser.append(dialog);
+    return dialog;
+  }
+
+
+  function configureClearHistory({
+    dialog, submit, error, contextUrl, refreshHistory, endpoint, scope = {},
+    getContextId, getAgentSelect, renderOption,
+  }) {
+    const workspace = getContextId();
+    const clearButton = dialog.querySelector(".ad-hoc-clear-open");
+    const clearDialog = ensureClearHistoryDialog(dialog);
+    const clearList = clearDialog.querySelector(".ad-hoc-clear-list");
+    const selectAll = clearDialog.querySelector(".ad-hoc-clear-select-all");
+    const clearError = clearDialog.querySelector(".ad-hoc-clear-error");
+    const deleteBox = clearDialog.querySelector(".ad-hoc-delete-history");
+    const deleteWarning = clearDialog.querySelector(".ad-hoc-delete-warning");
+    const confirmClear = clearDialog.querySelector(".ad-hoc-clear-confirm");
+    const cancelClear = clearDialog.querySelector(".ad-hoc-clear-cancel");
+    let visibleSessions = [];
+    let clearing = false;
+    function selectedClearIds() {
+      return [...new Set([...clearList.querySelectorAll('input[type="checkbox"]:checked')]
+        .map((input) => input.value).filter(Boolean))];
+    }
+    function updateClearSelection() {
+      confirmClear.disabled = clearing || selectedClearIds().length === 0;
+    }
+    clearButton.onclick = () => {
+      clearList.replaceChildren(...visibleSessions.map((session, index) => {
+        const option = renderOption(session, index);
+        const input = option.querySelector("input");
+        input.type = "checkbox";
+        input.value = session.provider_session_id;
+        input.name = "clear-ad-hoc-session";
+        input.id = `clear-ad-hoc-session-${index}`;
+        input.disabled = false;
+        input.checked = false;
+        return option;
+      }));
+      deleteBox.checked = false;
+      deleteWarning.hidden = true;
+      clearError.hidden = true;
+      updateClearSelection();
+      clearDialog.showModal();
+    };
+    clearList.onchange = updateClearSelection;
+    selectAll.onclick = () => {
+      clearList.querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = true; });
+      updateClearSelection();
+    };
+    deleteBox.onchange = () => { deleteWarning.hidden = !deleteBox.checked; };
+    cancelClear.onclick = () => { if (!clearing) clearDialog.close(); };
+    clearDialog.oncancel = (event) => { if (clearing) event.preventDefault(); };
+    confirmClear.onclick = async () => {
+      if (workspace !== getContextId()) return;
+      const agentSelect = getAgentSelect();
+      const binary = agentSelect.value;
+      const ids = selectedClearIds();
+      if (!ids.length || clearing) return;
+      clearing = true;
+      confirmClear.disabled = true;
+      cancelClear.disabled = true;
+      selectAll.disabled = true;
+      clearList.querySelectorAll("input").forEach((input) => { input.disabled = true; });
+      clearButton.disabled = true;
+      submit.disabled = true;
+      agentSelect.disabled = true;
+      deleteBox.disabled = true;
+      clearError.hidden = true;
+      error.hidden = true;
+      try {
+        const response = await fetch(contextUrl(endpoint), {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({agent_binary: binary, session_ids: ids, delete_history: deleteBox.checked, ...scope}),
+        });
+        const payload = await response.json().catch(() => ({error: "Could not clear sessions."}));
+        if (!response.ok) throw new Error(payload.error || "Could not clear sessions.");
+        if (workspace !== getContextId()) return;
+        clearDialog.close();
+        await refreshHistory(binary);
+        if (Array.isArray(payload.failed) && payload.failed.length) {
+          error.textContent = payload.failed.map((item) => `${item.session_id}: ${item.error}`).join("; ");
+          error.hidden = false;
+        }
+      } catch (failure) {
+        const target = clearDialog.open ? clearError : error;
+        target.textContent = failure.message || "Could not clear sessions.";
+        target.hidden = false;
+      } finally {
+        clearing = false;
+        cancelClear.disabled = false;
+        selectAll.disabled = false;
+        clearList.querySelectorAll("input").forEach((input) => { input.disabled = false; });
+        updateClearSelection();
+        clearButton.disabled = visibleSessions.length === 0;
+        submit.disabled = false;
+        agentSelect.disabled = false;
+        deleteBox.disabled = false;
+      }
+    };
+    return {
+      setSessions(sessions) {
+        if (clearDialog.open) clearDialog.close();
+        const byId = new Map();
+        for (const session of sessions) {
+          if (session.provider_session_id && session.resumable !== false &&
+              session.status !== "running" && session.status !== "created") {
+            byId.set(session.provider_session_id, session);
+          }
+        }
+        visibleSessions = [...byId.values()];
+        clearButton.disabled = clearing || visibleSessions.length === 0;
+      },
+      dismiss() {
+        if (clearing) return false;
+        if (clearDialog.open) clearDialog.close();
+        return true;
+      },
+    };
+  }
+
   window.ElectroBoyAgentPaneTools = {
-    mount, configureAgentChoice, chooseAgentForLaunch, confirmUnresolvedAgent,
+    mount, configureAgentChoice, chooseAgentForLaunch, confirmUnresolvedAgent, configureClearHistory,
   };
 })();

@@ -1,4 +1,4 @@
-"""Provider-owned ad-hoc history inspection and deletion."""
+"""Provider-owned session history inspection and deletion."""
 
 from __future__ import annotations
 

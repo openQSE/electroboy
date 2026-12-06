@@ -2739,19 +2739,30 @@ def test_browser_shell_has_clean_empty_workflow_state(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
-def test_software_ad_hoc_clear_dialog_selects_sessions() -> None:
-    asset = Path(__file__).resolve().parents[1] / "src/electroboy/workflows/software/assets/frontend.js"
+@pytest.mark.parametrize("workflow", ["software", "creative_writing"])
+def test_launch_chooser_clear_dialog_selects_sessions(workflow: str) -> None:
+    asset = (
+        Path(__file__).resolve().parents[1]
+        / "src/electroboy/workflows" / workflow / "assets/frontend.js"
+    )
+    shared_asset = asset.parents[3] / "modules/assets/agent-pane-tools.js"
     script = r"""
 const source = require('fs').readFileSync(process.argv[1], 'utf8');
-const code = source.slice(source.indexOf('    async function chooseAdHocSession('),
-  source.indexOf('    async function startAdHocAgent(', source.indexOf('    async function chooseAdHocSession(')));
+const isCreative = process.argv[3] === 'creative_writing';
+const start = source.indexOf(isCreative ? '    async function chooseCreativeAgentSession('
+  : '    async function chooseAdHocSession(');
+const end = source.indexOf('\n    }', start);
+const code = source.slice(start, end + '\n    }'.length);
 const element = () => ({disabled: false, hidden: false, checked: false, value: '', dataset: {},
   append() {}, set innerHTML(value) {}, querySelector() { return this.input ||= element(); }});
 const fields = {};
-const dialog = {open: false, querySelector(selector) { return fields[selector] ||= element(); },
+const dialog = {open: false, append(child) { this.clear = child; },
+  querySelector(selector) {
+    return selector === '.ad-hoc-clear-dialog' ? this.clear : fields[selector] ||= element();
+  },
   showModal() { this.open = true; }, close() { this.open = false; }};
 const clearFields = {};
-const clearDialog = {open: false, querySelector(selector) { return clearFields[selector] ||= element(); },
+const clearDialog = {open: false, setAttribute() {}, querySelector(selector) { return clearFields[selector] ||= element(); },
   showModal() { this.open = true; }, close() { this.open = false; }};
 const clearList = clearDialog.querySelector('.ad-hoc-clear-list');
 clearList.replaceChildren = (...children) => { clearList.children = children; };
@@ -2766,25 +2777,37 @@ const requests = [];
 const runtimeApi = {getState: () => ({contextId: 'workspace'})};
 const contextUrl = path => path;
 const ensureAdHocSessionDialog = () => dialog;
-const ensureAdHocClearDialog = () => clearDialog;
+const ensureCreativeSessionDialog = () => dialog;
+const creativeSessionQuery = ({scope, documentPath}) => new URLSearchParams({
+  scope, active_document: documentPath,
+});
+const creativeSessionCanContinue = session => session.status !== 'running';
 const adHocSessionOption = session => ({input: {...element(), value: session.provider_session_id},
   querySelector() { return this.input; }});
-global.document = {createElement: element};
-global.window = {ElectroBoyAgentPaneTools: {configureAgentChoice: async () => agentSelect}};
+const creativeSessionOption = session => adHocSessionOption({...session,
+  provider_session_id: `provider:${session.provider_session_id}`});
+global.document = {createElement: tag => tag === 'dialog' ? clearDialog : element()};
+global.window = {};
+eval(require('fs').readFileSync(process.argv[2], 'utf8'));
+window.ElectroBoyAgentPaneTools.configureAgentChoice = async () => agentSelect;
 global.fetch = async (url, options = {}) => {
   if (options.method === 'POST') {
-    const body = JSON.parse(options.body); requests.push(body);
+    const body = JSON.parse(options.body);
+    const endpoint = isCreative ? '/api/creative/agent/sessions/clear' : '/api/agents/ad-hoc/sessions/clear';
+    if (url !== endpoint || (isCreative && (body.scope !== 'document' ||
+        body.active_document !== 'chapter.md'))) throw Error('wrong endpoint or scope');
+    requests.push(body);
     sessions = sessions.filter(session => !body.session_ids.includes(session.provider_session_id));
     return {ok: true, json: async () => ({cleared: body.session_ids, failed: []})};
   }
   return {ok: true, json: async () => ({sessions})};
 };
-eval(code);
+const choose = eval(`${code}\n${isCreative ? "chooseCreativeAgentSession" : "chooseAdHocSession"}`);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 (async () => {
-  const choice = chooseAdHocSession();
+  const choice = choose({scope: "document", documentPath: "chapter.md"});
   await tick();
-  if (!agentLabel.hidden) throw Error('redundant agent selector is visible');
+  if (!isCreative && !agentLabel.hidden) throw Error('redundant agent selector is visible');
   fields['.ad-hoc-clear-open'].onclick();
   if (!clearDialog.open || !dialog.open) throw Error('clear dialog was not opened separately');
   const confirm = clearFields['.ad-hoc-clear-confirm'];
@@ -2808,7 +2831,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     completed = subprocess.run(
-        [str(NODE), "-e", script, str(asset)], capture_output=True, text=True,
+        [str(NODE), "-e", script, str(asset), str(shared_asset), workflow], capture_output=True, text=True,
         timeout=10, check=False,
     )
     assert completed.returncode == 0, completed.stderr

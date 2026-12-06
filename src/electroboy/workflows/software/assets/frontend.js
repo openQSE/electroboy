@@ -14,7 +14,6 @@
   let artifactPreviewStage = "";
   let selectedSessionId = "";
   let adHocSessionDialog = null;
-  let adHocClearDialog = null;
   let stageSessionDialog = null;
   let stageCompletionDialog = null;
 
@@ -38,10 +37,6 @@
     if (adHocSessionDialog) {
       adHocSessionDialog.remove();
       adHocSessionDialog = null;
-    }
-    if (adHocClearDialog) {
-      adHocClearDialog.remove();
-      adHocClearDialog = null;
     }
     if (stageSessionDialog) {
       stageSessionDialog.remove();
@@ -1243,38 +1238,6 @@
       return dialog;
     }
 
-    function ensureAdHocClearDialog() {
-      if (adHocClearDialog) return adHocClearDialog;
-      const dialog = document.createElement("dialog");
-      dialog.className = "ad-hoc-session-dialog ad-hoc-clear-dialog";
-      dialog.setAttribute("aria-labelledby", "ad-hoc-clear-title");
-      dialog.innerHTML = `
-        <div class="ad-hoc-session-form ad-hoc-clear-form">
-          <header class="ad-hoc-session-header">
-            <div><h2 id="ad-hoc-clear-title">Clear session history</h2>
-              <p>Select completed sessions for this project and agent.</p></div>
-          </header>
-          <div class="ad-hoc-clear-content">
-            <p>Selected sessions will be removed from the list. Running sessions are kept.
-              Conversations and transcripts are kept unless the box below is checked.</p>
-            <button type="button" class="ad-hoc-clear-select-all">Select all</button>
-            <div class="ad-hoc-session-list ad-hoc-clear-list"></div>
-            <label class="ad-hoc-delete-label"><input type="checkbox" class="ad-hoc-delete-history"> Also delete session history</label>
-            <p class="ad-hoc-delete-warning" hidden>Permanent deletion removes provider conversations,
-              child sessions, and ElectroBoy transcripts, including children that are not selected.
-              This cannot be undone.</p>
-            <p class="ad-hoc-clear-error" role="alert" hidden></p>
-          </div>
-          <footer class="ad-hoc-session-footer">
-            <button type="button" class="ad-hoc-clear-cancel">Cancel</button>
-            <button type="button" class="ad-hoc-clear-confirm" disabled>Clear selected</button>
-          </footer>
-        </div>`;
-      document.body.append(dialog);
-      adHocClearDialog = dialog;
-      return dialog;
-    }
-
     function adHocSessionOption(session, index) {
       const label = document.createElement("label");
       label.className = "ad-hoc-session-option";
@@ -1307,17 +1270,7 @@
       const nameInput = dialog.querySelector(".ad-hoc-session-name");
       const error = dialog.querySelector(".ad-hoc-session-error");
       const submit = dialog.querySelector(".ad-hoc-session-submit");
-      const clearButton = dialog.querySelector(".ad-hoc-clear-open");
-      const clearDialog = ensureAdHocClearDialog();
-      const clearList = clearDialog.querySelector(".ad-hoc-clear-list");
-      const selectAll = clearDialog.querySelector(".ad-hoc-clear-select-all");
-      const clearError = clearDialog.querySelector(".ad-hoc-clear-error");
-      const deleteBox = clearDialog.querySelector(".ad-hoc-delete-history");
-      const deleteWarning = clearDialog.querySelector(".ad-hoc-delete-warning");
-      const confirmClear = clearDialog.querySelector(".ad-hoc-clear-confirm");
-      const cancelClear = clearDialog.querySelector(".ad-hoc-clear-cancel");
-      let visibleSessions = [];
-      let clearing = false;
+      let clearHistory;
       const newOption = document.createElement("label");
       newOption.className = "ad-hoc-session-option";
       newOption.innerHTML = `
@@ -1334,9 +1287,7 @@
       async function refreshHistory(binary) {
         const revision = ++historyRevision;
         submit.disabled = true;
-        clearButton.disabled = true;
-        if (clearDialog.open) clearDialog.close();
-        visibleSessions = [];
+        clearHistory?.setSessions([]);
         const params = new URLSearchParams({ agent_binary: binary });
         const response = await fetch(contextUrl(`/api/agents/ad-hoc/sessions?${params}`),
           { cache: "no-store" });
@@ -1344,8 +1295,7 @@
         if (!response.ok) throw new Error(payload.error || "session history failed");
         if (revision !== historyRevision) return;
         const sessions = Array.isArray(payload.sessions) ? payload.sessions : [];
-        visibleSessions = sessions;
-        clearButton.disabled = clearing || sessions.length === 0;
+        clearHistory?.setSessions(sessions);
         list.replaceChildren(newOption,
           ...sessions.map((session, index) => adHocSessionOption(session, index)));
         newOption.querySelector("input").checked = true;
@@ -1362,85 +1312,14 @@
       );
       // The Agent menu already chooses the harness for the next start.
       agentSelect.closest(".agent-launch-selection").hidden = true;
+      clearHistory = window.ElectroBoyAgentPaneTools.configureClearHistory({
+        dialog, submit, error, contextUrl, refreshHistory,
+        endpoint: "/api/agents/ad-hoc/sessions/clear",
+        getContextId: () => String(runtimeApi.getState().contextId || ""),
+        getAgentSelect: () => agentSelect,
+        renderOption: adHocSessionOption,
+      });
       await refreshHistory(agentSelect.value);
-      function selectedClearIds() {
-        return [...new Set([...clearList.querySelectorAll('input[type="checkbox"]:checked')]
-          .map((input) => input.value).filter(Boolean))];
-      }
-      function updateClearSelection() {
-        confirmClear.disabled = clearing || selectedClearIds().length === 0;
-      }
-      clearButton.onclick = () => {
-        clearList.replaceChildren(...visibleSessions.map((session, index) => {
-          const option = adHocSessionOption(session, index);
-          const input = option.querySelector("input");
-          input.type = "checkbox";
-          input.name = "clear-ad-hoc-session";
-          input.id = `clear-ad-hoc-session-${index}`;
-          input.disabled = false;
-          input.checked = false;
-          return option;
-        }));
-        deleteBox.checked = false;
-        deleteWarning.hidden = true;
-        clearError.hidden = true;
-        updateClearSelection();
-        clearDialog.showModal();
-      };
-      clearList.onchange = updateClearSelection;
-      selectAll.onclick = () => {
-        clearList.querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = true; });
-        updateClearSelection();
-      };
-      deleteBox.onchange = () => { deleteWarning.hidden = !deleteBox.checked; };
-      cancelClear.onclick = () => { if (!clearing) clearDialog.close(); };
-      clearDialog.oncancel = (event) => { if (clearing) event.preventDefault(); };
-      confirmClear.onclick = async () => {
-        const workspace = String(runtimeApi.getState().contextId || "");
-        const binary = agentSelect.value;
-        const ids = selectedClearIds();
-        if (!ids.length || clearing) return;
-        clearing = true;
-        confirmClear.disabled = true;
-        cancelClear.disabled = true;
-        selectAll.disabled = true;
-        clearList.querySelectorAll("input").forEach((input) => { input.disabled = true; });
-        clearButton.disabled = true;
-        submit.disabled = true;
-        agentSelect.disabled = true;
-        deleteBox.disabled = true;
-        clearError.hidden = true;
-        error.hidden = true;
-        try {
-          const response = await fetch(contextUrl("/api/agents/ad-hoc/sessions/clear"), {
-            method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({agent_binary: binary, session_ids: ids, delete_history: deleteBox.checked}),
-          });
-          const payload = await response.json().catch(() => ({error: "Could not clear sessions."}));
-          if (!response.ok) throw new Error(payload.error || "Could not clear sessions.");
-          if (workspace !== String(runtimeApi.getState().contextId || "")) return;
-          clearDialog.close();
-          await refreshHistory(binary);
-          if (Array.isArray(payload.failed) && payload.failed.length) {
-            error.textContent = payload.failed.map((item) => `${item.session_id}: ${item.error}`).join("; ");
-            error.hidden = false;
-          }
-        } catch (failure) {
-          const target = clearDialog.open ? clearError : error;
-          target.textContent = failure.message || "Could not clear sessions.";
-          target.hidden = false;
-        } finally {
-          clearing = false;
-          cancelClear.disabled = false;
-          selectAll.disabled = false;
-          clearList.querySelectorAll("input").forEach((input) => { input.disabled = false; });
-          updateClearSelection();
-          clearButton.disabled = visibleSessions.length === 0;
-          submit.disabled = false;
-          agentSelect.disabled = false;
-          deleteBox.disabled = false;
-        }
-      };
       customInput.value = "";
       customRadio.dataset.sessionName = "";
       nameInput.value = "";
@@ -1464,8 +1343,7 @@
 
       return new Promise((resolve) => {
         const finish = (choice) => {
-          if (clearing) return;
-          if (clearDialog.open) clearDialog.close();
+          if (!clearHistory.dismiss()) return;
           dialog.close();
           resolve(choice);
         };

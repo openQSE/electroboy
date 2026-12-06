@@ -21,6 +21,7 @@ from electroboy.adapters.codex_sessions import (
     codex_sessions_directory,
 )
 from electroboy.runtime import interactive_command
+from electroboy.modules.session_history import read_session_catalog
 from electroboy.service.agent_backend import migrate_agent_selection
 from electroboy.service.agent_migration import (
     migrate_session_catalog,
@@ -271,19 +272,10 @@ def ad_hoc_catalog_tree(
     """Read catalog links for a provider tree without concealing corruption."""
     with _CATALOG_LOCK:
         path = _catalog_path(service_root)
-        if not path.exists():
-            return []
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(payload, dict) or not isinstance(
-                payload.get("sessions"), list
-            ):
-                raise ValueError("invalid ad-hoc catalog")
-        except (OSError, ValueError) as error:
-            raise AgentSessionError(f"Cannot read ad-hoc catalog: {error}") from error
+        entries = read_session_catalog(path)
         return [
             dict(entry)
-            for entry in payload["sessions"]
+            for entry in entries
             if isinstance(entry, dict)
             and _entry_project_root(entry) == project_root.resolve()
             and entry.get("provider_session_id") in session_ids

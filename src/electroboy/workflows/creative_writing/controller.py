@@ -28,6 +28,9 @@ from electroboy.modules.creative_workspace import (
     _set_creative_folder_color,
     _trash_creative_entry,
 )
+from electroboy.modules.session_history import (
+    HiddenSessionHistory, clear_session_history, visible_session_history,
+)
 from electroboy.service.recent_projects import (
     remember_recent_project as _remember_recent_project,
 )
@@ -45,10 +48,12 @@ from .sessions import (
     CREATIVE_DOCUMENT_SCOPE,
     CREATIVE_GENERAL_SCOPE,
     CREATIVE_GENERAL_SCOPE_KEY,
+    creative_catalog_tree,
     creative_document_scope_key,
     creative_session_history,
     recorded_agent_session,
     remember_creative_session,
+    remove_creative_catalog_sessions,
     resumable_creative_session,
     start_creative_session_tracking,
     upgrade_agent_history,
@@ -403,6 +408,8 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
         metadata = dict(payload.get("metadata") or {})
         payload["electroboy_session_id"] = session.session_id
         payload["provider_session_id"] = str(metadata.get("provider_session_id") or "")
+        payload["provider_binary"] = metadata.get("provider_binary", "")
+        payload["provider_executable"] = metadata.get("provider_executable", "")
         payload["scope"] = str(metadata.get("creative_scope") or CREATIVE_GENERAL_SCOPE)
         payload["scope_key"] = str(
             metadata.get("creative_scope_key") or CREATIVE_GENERAL_SCOPE_KEY
@@ -466,9 +473,25 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
                 == selection.binary
                 and self._creative_session_matches_scope(session, scope_key=scope_key)
             ]
+        store = HiddenSessionHistory(
+            self.services.files.state_root, kind="creative-writing", scope=scope_key,
+        )
+        running = [entry for entry in current if entry.get("status") == "running"]
+        other = [
+            entry for entry in current
+            if entry.get("status") != "running" and not entry.get("provider_session_id")
+        ]
+        with self.services.contexts.lock:
+            history = visible_session_history(
+                [entry for entry in [*current, *history] if entry.get("provider_session_id")],
+                selection,
+                {str(entry["provider_session_id"]).lower() for entry in running},
+                store.hidden(project_root, selection.provider, selection.binary),
+                store.pending(project_root, selection.provider, selection.binary),
+            )
         seen: set[tuple[str, str]] = set()
         sessions: list[dict[str, object]] = []
-        for entry in [*current, *history]:
+        for entry in [*running, *other, *history]:
             provider_id = str(entry.get("provider_session_id") or "")
             electroboy_id = str(entry.get("electroboy_session_id") or "")
             key = (provider_id, electroboy_id)
@@ -484,6 +507,35 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
             "target": target or {},
             "sessions": sessions,
         }
+
+    def clear_creative_agent_sessions(
+        self, context_id: str, binary: str, session_ids: list[str], delete_history: bool,
+        *, scope: str = "", active_document: str | None = None,
+        active_target: dict[str, object] | None = None,
+    ) -> dict[str, object]:
+        with self.services.contexts.lock:
+            selection = self.services.sessions.resolve_workspace_selection(context_id, binary)
+            history = self.creative_agent_sessions(
+                context_id, scope=scope, active_document=active_document,
+                active_target=active_target, agent_binary=selection.binary,
+            )
+            root = Path(history["project_root"])
+            scope_key = str(history["scope_key"])
+            state_root = self.services.files.state_root
+            return clear_session_history(
+                self.services.sessions, root, selection,
+                HiddenSessionHistory(state_root, kind="creative-writing", scope=scope_key),
+                [entry for entry in history["sessions"] if entry.get("status") != "running"],
+                session_ids, delete_history,
+                in_scope=lambda item: item.get("kind") == "creative-writing" and (
+                    (item["metadata"].get("creative_scope_key") or CREATIVE_GENERAL_SCOPE_KEY)
+                    == scope_key
+                ),
+                catalog_tree=lambda tree: creative_catalog_tree(state_root, root, scope_key, tree),
+                remove_catalog_sessions=lambda tree: remove_creative_catalog_sessions(
+                    state_root, root, scope_key, tree, selection.binary,
+                ),
+            )
 
     def start_creative_writing_agent(
         self,
@@ -613,9 +665,15 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
                         self.services.sessions.record(context, session)
                         return session, False
 
+        history_store = HiddenSessionHistory(
+            self.services.files.state_root, kind="creative-writing", scope=scope_key,
+        )
         backend = selection.provider
         if backend == "opencode":
             with self.services.contexts.lock:
+                history_store.require_resumable(
+                    project_root, selection, requested_provider_session_id,
+                )
                 history = self.services.sessions.provider_history(
                     project_root, "creative-writing", scope_key, provider=backend
                 )
@@ -656,6 +714,8 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
                 context.selected_session_id = session.session_id
                 self.services.sessions.record(context, session)
                 session.start()
+                if requested_provider_session_id:
+                    history_store.unhide(project_root, backend, selection.binary, provider_id)
                 return session, True
 
         provider_session = None
@@ -717,6 +777,9 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
             context = self.services.contexts.require(context_id)
             if context.active_project_root != project_root:
                 raise AgentSessionError("active project changed while starting agent")
+            history_store.require_resumable(
+                project_root, selection, requested_provider_session_id,
+            )
             session = AgentSession(
                 command=_creative_writing_command(
                     project_root,
@@ -744,6 +807,10 @@ class CreativeWritingWorkflowController(BoundWorkflowController):
                     context.selected_session_id = None
             raise
         if provider_session is not None:
+            with self.services.contexts.lock:
+                history_store.unhide(
+                    project_root, backend, selection.binary, provider_session.session_id,
+                )
             remember_creative_session(
                 self.services.files.state_root,
                 provider_session,

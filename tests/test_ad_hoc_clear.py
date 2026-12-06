@@ -8,7 +8,8 @@ import pytest
 from electroboy.service.app import ServiceState
 from electroboy.service.sessions import AgentSessionError
 from electroboy.state_store import StateStore
-from electroboy.workflows.software.ad_hoc_history import HiddenAdHocHistory
+from electroboy.workflows.creative_writing.sessions import creative_document_scope_key
+from electroboy.modules.session_history import HiddenSessionHistory
 
 
 @pytest.fixture
@@ -37,6 +38,7 @@ def setup_history(tmp_path):
         status="completed",
         kind="ad-hoc",
         cwd=None,
+        scope_key="",
     ):
         transcript = transcript_dir / f"{ident}.jsonl"
         transcript.write_text("private history")
@@ -53,6 +55,7 @@ def setup_history(tmp_path):
                 "provider_binary": binary,
                 "provider_executable": f"/bin/{binary}",
                 "provider_session_id": provider_id,
+                "creative_scope_key": scope_key,
             },
         }
         data = (
@@ -88,7 +91,7 @@ def test_clear_hides_only_selected_harness_and_survives_restart(setup_history):
     )
     assert not controller.ad_hoc_sessions(workspace, "ai-opencode")["sessions"]
     assert controller.ad_hoc_sessions(workspace, "opencode")["sessions"]
-    assert HiddenAdHocHistory(service).hidden(root, "opencode", "ai-opencode") == {
+    assert HiddenSessionHistory(service).hidden(root, "opencode", "ai-opencode") == {
         "ses_first"
     }
     restarted = ServiceState(service)
@@ -107,11 +110,11 @@ def test_delete_history_removes_provider_tree_and_only_its_records(setup_history
     controller = state.workflow_controller("software")
     with (
         mock.patch(
-            "electroboy.workflows.software.controller.opencode_tree",
+            "electroboy.modules.session_history.opencode_tree",
             return_value={"ses_parent", "ses_child"},
         ),
         mock.patch(
-            "electroboy.workflows.software.controller.delete_opencode"
+            "electroboy.modules.session_history.delete_opencode"
         ) as delete,
     ):
         result = controller.clear_ad_hoc_sessions(
@@ -124,7 +127,7 @@ def test_delete_history_removes_provider_tree_and_only_its_records(setup_history
     assert [
         item["session_id"] for item in json.loads(records.read_text())["sessions"]
     ] == ["other"]
-    assert not HiddenAdHocHistory(service).pending(root, "opencode", "ai-opencode")
+    assert not HiddenSessionHistory(service).pending(root, "opencode", "ai-opencode")
 
 
 def test_running_and_cross_scope_records_block_deletion(setup_history):
@@ -146,11 +149,11 @@ def test_partial_cleanup_is_retried_without_deleting_provider_twice(setup_histor
     original = state.purge_completed_session_records
     with (
         mock.patch(
-            "electroboy.workflows.software.controller.opencode_tree",
+            "electroboy.modules.session_history.opencode_tree",
             return_value={"ses_first"},
         ),
         mock.patch(
-            "electroboy.workflows.software.controller.delete_opencode"
+            "electroboy.modules.session_history.delete_opencode"
         ) as delete,
         mock.patch.object(
             state,
@@ -162,7 +165,7 @@ def test_partial_cleanup_is_retried_without_deleting_provider_twice(setup_histor
             workspace, "ai-opencode", ["ses_first"], True
         )
         assert first["failed"] and transcript.exists()
-        assert HiddenAdHocHistory(service).pending(root, "opencode", "ai-opencode")[0][
+        assert HiddenSessionHistory(service).pending(root, "opencode", "ai-opencode")[0][
             "provider_deleted"
         ]
         assert controller.ad_hoc_sessions(workspace, "ai-opencode")["sessions"][0][
@@ -185,7 +188,7 @@ def test_unverified_identity_cannot_be_permanently_deleted(setup_history):
     records.write_text(json.dumps(data))
     controller = state.workflow_controller("software")
     with mock.patch(
-        "electroboy.workflows.software.controller.delete_opencode"
+        "electroboy.modules.session_history.delete_opencode"
     ) as delete:
         result = controller.clear_ad_hoc_sessions(
             workspace, "ai-opencode", ["ses_first"], True
@@ -213,11 +216,11 @@ def test_cross_workflow_child_blocks_provider_deletion(setup_history):
     controller = state.workflow_controller("software")
     with (
         mock.patch(
-            "electroboy.workflows.software.controller.opencode_tree",
+            "electroboy.modules.session_history.opencode_tree",
             return_value={"ses_first", "ses_child"},
         ),
         mock.patch(
-            "electroboy.workflows.software.controller.delete_opencode"
+            "electroboy.modules.session_history.delete_opencode"
         ) as delete,
     ):
         result = controller.clear_ad_hoc_sessions(
@@ -237,11 +240,11 @@ def test_invalid_transcript_path_prevents_provider_deletion(setup_history):
     controller = state.workflow_controller("software")
     with (
         mock.patch(
-            "electroboy.workflows.software.controller.opencode_tree",
+            "electroboy.modules.session_history.opencode_tree",
             return_value={"ses_first"},
         ),
         mock.patch(
-            "electroboy.workflows.software.controller.delete_opencode"
+            "electroboy.modules.session_history.delete_opencode"
         ) as delete,
     ):
         result = controller.clear_ad_hoc_sessions(
@@ -253,18 +256,18 @@ def test_invalid_transcript_path_prevents_provider_deletion(setup_history):
 
 
 def test_pending_unknown_provider_outcome_can_be_retried(setup_history):
-    from electroboy.workflows.software.ad_hoc_provider import ProviderSessionMissing
+    from electroboy.modules.session_history_provider import ProviderSessionMissing
 
     state, workspace, root, service, add, records = setup_history
     transcript = add("first", "ses_first")
     controller = state.workflow_controller("software")
     with (
         mock.patch(
-            "electroboy.workflows.software.controller.opencode_tree",
+            "electroboy.modules.session_history.opencode_tree",
             side_effect=[{"ses_first"}, ProviderSessionMissing("missing")],
         ),
         mock.patch(
-            "electroboy.workflows.software.controller.delete_opencode",
+            "electroboy.modules.session_history.delete_opencode",
             side_effect=AgentSessionError("timeout"),
         ),
     ):
@@ -272,7 +275,7 @@ def test_pending_unknown_provider_outcome_can_be_retried(setup_history):
             workspace, "ai-opencode", ["ses_first"], True
         )
         assert first["failed"] and transcript.exists()
-        assert not HiddenAdHocHistory(service).pending(root, "opencode", "ai-opencode")[
+        assert not HiddenSessionHistory(service).pending(root, "opencode", "ai-opencode")[
             0
         ]["provider_deleted"]
         second = controller.clear_ad_hoc_sessions(
@@ -282,7 +285,7 @@ def test_pending_unknown_provider_outcome_can_be_retried(setup_history):
 
 
 def test_opencode_tree_follows_pagination_and_rejects_running_children(tmp_path):
-    from electroboy.workflows.software.ad_hoc_provider import opencode_tree
+    from electroboy.modules.session_history_provider import opencode_tree
 
     def reply(executable, root, *args):
         if args[1] == "session.active":
@@ -296,14 +299,14 @@ def test_opencode_tree_follows_pagination_and_rejects_running_children(tmp_path)
         return {"data": [], "cursor": {}}
 
     with mock.patch(
-        "electroboy.workflows.software.ad_hoc_provider._command", side_effect=reply
+        "electroboy.modules.session_history_provider._command", side_effect=reply
     ):
         with pytest.raises(AgentSessionError, match="running"):
             opencode_tree("/bin/fixture", tmp_path, "ses_parent")
 
 
 def test_codex_tree_preflights_and_uses_selected_wrapper(tmp_path):
-    from electroboy.workflows.software.ad_hoc_provider import codex_tree_and_delete
+    from electroboy.modules.session_history_provider import codex_tree_and_delete
 
     executable = tmp_path / "codex-ornl-fixture"
     marker = tmp_path / "deleted.txt"
@@ -341,11 +344,11 @@ def test_incomplete_deletion_remains_retryable_after_restart(setup_history):
     controller = state.workflow_controller("software")
     with (
         mock.patch(
-            "electroboy.workflows.software.controller.opencode_tree",
+            "electroboy.modules.session_history.opencode_tree",
             return_value={"ses_first"},
         ),
         mock.patch(
-            "electroboy.workflows.software.controller.delete_opencode"
+            "electroboy.modules.session_history.delete_opencode"
         ) as delete,
         mock.patch.object(
             state, "purge_completed_session_records", side_effect=OSError("disk error")
@@ -364,3 +367,45 @@ def test_incomplete_deletion_remains_retryable_after_restart(setup_history):
     delete.assert_called_once()
     assert not transcript.exists()
     assert not json.loads(records.read_text())["sessions"]
+
+def test_creative_clear_and_delete_are_scoped_to_the_launch_chooser(setup_history):
+    state, _, root, _, add, records = setup_history
+    context_id = state.create_context(workflow_id="creative-writing")["context_id"]
+    context_id = state.open_creative_project(context_id, str(root))["context_id"]
+    (root / "chapter.md").write_text("# Chapter")
+    general = add("general", "ses_general", kind="creative-writing", scope_key="general")
+    document = add(
+        "chapter", "ses_chapter", kind="creative-writing",
+        scope_key=creative_document_scope_key("chapter.md"),
+    )
+    doc_scope = {"scope": "document", "active_document": "chapter.md"}
+    controller = state.workflow_controller("creative-writing")
+    with pytest.raises(AgentSessionError, match="Session history changed"):
+        controller.clear_creative_agent_sessions(
+            context_id, "ai-opencode", ["ses_chapter"], True,
+        )
+    assert controller.clear_creative_agent_sessions(
+        context_id, "ai-opencode", ["ses_general"], False,
+    ) == {"cleared": ["ses_general"], "failed": []}
+    assert general.exists()
+    assert controller.creative_agent_sessions(context_id, agent_binary="ai-opencode")["sessions"] == []
+    with (
+        mock.patch("electroboy.modules.session_history.opencode_tree",
+                   return_value={"ses_chapter", "ses_general"}) as tree,
+        mock.patch("electroboy.modules.session_history.delete_opencode") as delete,
+    ):
+        result = controller.clear_creative_agent_sessions(
+            context_id, "ai-opencode", ["ses_chapter"], True, **doc_scope,
+        )
+        assert "another scope" in result["failed"][0]["error"]
+        delete.assert_not_called()
+        assert document.exists()
+        tree.return_value = {"ses_chapter"}
+        assert controller.clear_creative_agent_sessions(
+            context_id, "ai-opencode", ["ses_chapter"], True, **doc_scope,
+        ) == {"cleared": ["ses_chapter"], "failed": []}
+    delete.assert_called_once()
+    assert general.exists() and not document.exists()
+    assert [entry["session_id"] for entry in json.loads(records.read_text())["sessions"]] == [
+        "general",
+    ]

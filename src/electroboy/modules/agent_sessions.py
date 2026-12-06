@@ -19,6 +19,22 @@ from .common import conflict, route
 from .progress_service import _session_events_markdown, _session_export_filename
 
 
+def session_history_request(request: RouteRequest) -> tuple[dict, str]:
+    """Validate the workspace lease and harness for a history mutation."""
+    if not request.params.get("workspace_id") or not request.workspace_id:
+        raise ValueError("A workspace lease is required.")
+    request.services.workspaces.validate(
+        request.workspace_id,
+        request.connection_id,
+        request.lease_token,
+    )
+    payload = request.body()
+    binary = payload.get("agent_binary")
+    if not isinstance(binary, str) or not binary:
+        raise ValueError("Select an agent before clearing history.")
+    return payload, binary
+
+
 def _workspace_backend_config(request: RouteRequest) -> ServiceResponse:
     try:
         if "workspace_id" not in request.params or not request.workspace_id:

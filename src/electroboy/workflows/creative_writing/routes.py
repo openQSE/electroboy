@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from http import HTTPStatus
 
+from electroboy.modules.agent_sessions import session_history_request
 from electroboy.service.http import JsonResponse, ServiceResponse
 from electroboy.service.registry import RouteDefinition, RouteHandler
 from electroboy.service.routes import RouteRequest
@@ -135,6 +136,20 @@ def _agent_sessions(request: RouteRequest) -> ServiceResponse:
     return JsonResponse(payload)
 
 
+def _clear_agent_sessions(request: RouteRequest) -> ServiceResponse:
+    try:
+        payload, binary = session_history_request(request)
+        active_target = payload.get("active_target")
+        return JsonResponse(_controller(request).clear_creative_agent_sessions(
+            request.context_id, binary, payload.get("session_ids"), payload.get("delete_history"),
+            scope=str(payload.get("scope") or ""),
+            active_document=str(payload.get("active_document") or ""),
+            active_target=active_target if isinstance(active_target, dict) else None,
+        ))
+    except Exception as error:
+        return _error(error)
+
+
 ROUTES = (
     _route("POST", "/api/creative/project/open", "open_project"),
     _route("POST", "/api/creative/project/new", "create_project"),
@@ -142,6 +157,7 @@ ROUTES = (
     _route("GET", "/api/creative/scratch", "scratch"),
     _route("POST", "/api/creative/scratch", "save_scratch"),
     _route("GET", "/api/creative/agent/sessions", "agent_sessions"),
+    _route("POST", "/api/creative/agent/sessions/clear", "clear_agent_sessions"),
     _route("POST", "/api/creative/agent/start", "start_agent"),
 )
 
@@ -152,5 +168,6 @@ HANDLERS: dict[str, RouteHandler] = {
     "scratch": _scratch,
     "save_scratch": _save_scratch,
     "agent_sessions": _agent_sessions,
+    "clear_agent_sessions": _clear_agent_sessions,
     "start_agent": _start_agent,
 }
