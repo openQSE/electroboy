@@ -1,4 +1,4 @@
-/* Shared session picker styles live in css/shell.css. */
+/* Shared session picker styles live in css/pane-tools.css. */
 
 .stage-completion-form {
   grid-template-rows: auto minmax(92px, auto) auto;

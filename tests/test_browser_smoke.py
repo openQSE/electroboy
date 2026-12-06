@@ -2738,100 +2738,124 @@ def test_browser_shell_has_clean_empty_workflow_state(tmp_path: Path) -> None:
     assert 'class="creative-binder"' not in completed.stdout
 
 
-@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
-@pytest.mark.parametrize("workflow", ["software", "creative_writing"])
-def test_launch_chooser_clear_dialog_selects_sessions(workflow: str) -> None:
-    asset = (
-        Path(__file__).resolve().parents[1]
-        / "src/electroboy/workflows" / workflow / "assets/frontend.js"
-    )
-    shared_asset = asset.parents[3] / "modules/assets/agent-pane-tools.js"
-    script = r"""
-const source = require('fs').readFileSync(process.argv[1], 'utf8');
-const isCreative = process.argv[3] === 'creative_writing';
-const start = source.indexOf(isCreative ? '    async function chooseCreativeAgentSession('
-  : '    async function chooseAdHocSession(');
-const end = source.indexOf('\n    }', start);
-const code = source.slice(start, end + '\n    }'.length);
-const element = () => ({disabled: false, hidden: false, checked: false, value: '', dataset: {},
-  append() {}, set innerHTML(value) {}, querySelector() { return this.input ||= element(); }});
-const fields = {};
-const dialog = {open: false, append(child) { this.clear = child; },
-  querySelector(selector) {
-    return selector === '.ad-hoc-clear-dialog' ? this.clear : fields[selector] ||= element();
-  },
-  showModal() { this.open = true; }, close() { this.open = false; }};
-const clearFields = {};
-const clearDialog = {open: false, setAttribute() {}, querySelector(selector) { return clearFields[selector] ||= element(); },
-  showModal() { this.open = true; }, close() { this.open = false; }};
-const clearList = clearDialog.querySelector('.ad-hoc-clear-list');
-clearList.replaceChildren = (...children) => { clearList.children = children; };
-clearList.querySelectorAll = (selector) => (clearList.children || []).map(child => child.input)
-  .filter(input => !selector.includes(':checked') || input.checked);
-const list = dialog.querySelector('.ad-hoc-session-list');
-list.replaceChildren = () => {};
-const agentLabel = {hidden: false};
-const agentSelect = {value: 'ai-opencode', disabled: false, closest: () => agentLabel};
-let sessions = ['ses_one', 'ses_two', 'ses_three'].map(id => ({provider_session_id: id}));
-const requests = [];
-const runtimeApi = {getState: () => ({contextId: 'workspace'})};
+@pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
+def test_launch_choosers_share_layout_and_clear_history(tmp_path: Path) -> None:
+    source = Path(__file__).resolve().parents[1] / "src/electroboy"
+    service = source / "assets/service"
+    shared = (source / "modules/assets/agent-pane-tools.js").read_text()
+    styles = (service / "css/shell.css").read_text()
+    styles += (service / "css/pane-tools.css").read_text()
+    wrappers = []
+    for path, name in (
+        (source / "workflows/software/assets/frontend.js", "chooseAdHocSession"),
+        (source / "workflows/creative_writing/assets/frontend.js", "chooseCreativeAgentSession"),
+        (service / "pane-window.html", "choosePaneCreativeAgentSession"),
+    ):
+        script = path.read_text()
+        start = script.index(f"    function {name}(")
+        end = script.index("\n    }", start) + len("\n    }")
+        wrappers.append(script[start:end])
+
+    probe = """
+const contextId = "workspace";
+const runtimeApi = {getState: () => ({contextId})};
 const contextUrl = path => path;
-const ensureAdHocSessionDialog = () => dialog;
-const ensureCreativeSessionDialog = () => dialog;
-const creativeSessionQuery = ({scope, documentPath}) => new URLSearchParams({
-  scope, active_document: documentPath,
-});
-const creativeSessionCanContinue = session => session.status !== 'running';
-const adHocSessionOption = session => ({input: {...element(), value: session.provider_session_id},
-  querySelector() { return this.input; }});
-const creativeSessionOption = session => adHocSessionOption({...session,
-  provider_session_id: `provider:${session.provider_session_id}`});
-global.document = {createElement: tag => tag === 'dialog' ? clearDialog : element()};
-global.window = {};
-eval(require('fs').readFileSync(process.argv[2], 'utf8'));
-window.ElectroBoyAgentPaneTools.configureAgentChoice = async () => agentSelect;
-global.fetch = async (url, options = {}) => {
-  if (options.method === 'POST') {
+const requests = [];
+const original = ["ses_one", "ses_two", "ses_three"].map(provider_session_id => ({provider_session_id}));
+let sessions;
+window.fetch = async (path, options = {}) => {
+  if (path === "/api/workspaces/agent-config") {
+    return {ok: true, json: async () => ({backend: "opencode", backends: ["opencode", "ai-opencode"]})};
+  }
+  if (options.method === "POST") {
     const body = JSON.parse(options.body);
-    const endpoint = isCreative ? '/api/creative/agent/sessions/clear' : '/api/agents/ad-hoc/sessions/clear';
-    if (url !== endpoint || (isCreative && (body.scope !== 'document' ||
-        body.active_document !== 'chapter.md'))) throw Error('wrong endpoint or scope');
-    requests.push(body);
+    requests.push({path, ...body});
     sessions = sessions.filter(session => !body.session_ids.includes(session.provider_session_id));
     return {ok: true, json: async () => ({cleared: body.session_ids, failed: []})};
   }
   return {ok: true, json: async () => ({sessions})};
 };
-const choose = eval(`${code}\n${isCreative ? "chooseCreativeAgentSession" : "chooseAdHocSession"}`);
-const tick = () => new Promise(resolve => setImmediate(resolve));
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 (async () => {
-  const choice = choose({scope: "document", documentPath: "chapter.md"});
-  await tick();
-  if (!isCreative && !agentLabel.hidden) throw Error('redundant agent selector is visible');
-  fields['.ad-hoc-clear-open'].onclick();
-  if (!clearDialog.open || !dialog.open) throw Error('clear dialog was not opened separately');
-  const confirm = clearFields['.ad-hoc-clear-confirm'];
-  const deleteBox = clearFields['.ad-hoc-delete-history'];
-  if (!confirm.disabled || deleteBox.checked) throw Error('unsafe defaults');
-  clearList.children[1].input.checked = true;
-  clearList.onchange();
-  await confirm.onclick();
-  if (JSON.stringify(requests[0].session_ids) !== JSON.stringify(['ses_two']) || requests[0].delete_history)
-    throw Error('individual selection failed');
-  fields['.ad-hoc-clear-open'].onclick();
-  clearFields['.ad-hoc-clear-select-all'].onclick();
-  deleteBox.checked = true;
-  deleteBox.onchange();
-  if (clearFields['.ad-hoc-delete-warning'].hidden) throw Error('missing deletion warning');
-  await confirm.onclick();
-  if (JSON.stringify(requests[1].session_ids) !== JSON.stringify(['ses_one', 'ses_three']) || !requests[1].delete_history)
-    throw Error('select all or deletion option failed');
-  fields['.ad-hoc-session-cancel'].onclick();
-  await choice;
-})().catch(error => { console.error(error); process.exitCode = 1; });
+  let layout;
+  for (const [open, endpoint, binary, scope] of [
+    [() => chooseAdHocSession({agentBinary: "ai-opencode"}), "/api/agents/ad-hoc/sessions/clear",
+      "ai-opencode", undefined],
+    [() => chooseCreativeAgentSession({agentBinary: "ai-opencode"}), "/api/creative/agent/sessions/clear",
+      "ai-opencode", "general"],
+    [() => choosePaneCreativeAgentSession({type: "document", path: "chapter.md"}),
+      "/api/creative/agent/sessions/clear", "opencode", "document"],
+  ]) {
+    sessions = [...original];
+    const choice = open();
+    let launchError;
+    choice.catch(error => { launchError = error; });
+    await tick();
+    if (launchError) throw launchError;
+    const dialog = document.querySelector(".agent-session-chooser:modal");
+    if (!dialog) throw Error("The session chooser did not open");
+    if (dialog.querySelector("select, .agent-launch-selection")) {
+      throw Error("The session chooser contains a duplicate Agent control");
+    }
+    const legend = dialog.querySelector("legend").getBoundingClientRect();
+    const list = dialog.querySelector(".ad-hoc-session-list").getBoundingClientRect();
+    const fieldset = dialog.querySelector("fieldset").getBoundingClientRect();
+    const footer = dialog.querySelector(".ad-hoc-session-footer").getBoundingClientRect();
+    if (legend.bottom > list.top || fieldset.bottom > footer.top || list.top >= fieldset.bottom) {
+      throw Error(`Session layout overlaps: ${[legend.bottom, list.top, fieldset.bottom, footer.top]}`);
+    }
+    const markup = dialog.innerHTML;
+    if (layout && layout !== markup) throw Error("The launch dialogs render different controls");
+    layout = markup;
+
+    const clear = dialog.querySelector(".ad-hoc-clear-open");
+    clear.click();
+    const history = dialog.querySelector(".ad-hoc-clear-dialog:modal");
+    const confirm = history.querySelector(".ad-hoc-clear-confirm");
+    const deleteBox = history.querySelector(".ad-hoc-delete-history");
+    if (!confirm.disabled || deleteBox.checked) throw Error("Unsafe clearing defaults");
+    history.querySelectorAll(".ad-hoc-clear-list input")[1].click();
+    await confirm.onclick();
+    const request = requests.at(-1);
+    if (request.path !== endpoint || request.agent_binary !== binary || request.scope !== scope
+        || request.session_ids.join() !== "ses_two" || request.delete_history
+        || (scope === "document" && request.active_target.path !== "chapter.md")) {
+      throw Error("Wrong history request");
+    }
+    clear.click();
+    history.querySelector(".ad-hoc-clear-select-all").click();
+    deleteBox.click();
+    if (history.querySelector(".ad-hoc-delete-warning").hidden) throw Error("Missing deletion warning");
+    await confirm.onclick();
+    if (requests.at(-1).session_ids.join() !== "ses_one,ses_three" || !requests.at(-1).delete_history) {
+      throw Error("Delete history request did not include the remaining sessions");
+    }
+    dialog.querySelector(".ad-hoc-session-name").value = "New launch";
+    dialog.querySelector(".ad-hoc-session-submit").click();
+    const launch = await choice;
+    if (launch.agentBinary !== binary || !launch.startNew || launch.name !== "New launch") {
+      throw Error("The launch did not use the selected agent and session name");
+    }
+    sessions = [...original];
+    const resume = open();
+    await tick();
+    const resumedDialog = document.querySelector(".agent-session-chooser:modal");
+    resumedDialog.querySelector('input[value="ses_one"]').click();
+    resumedDialog.querySelector(".ad-hoc-session-submit").click();
+    const resumed = await resume;
+    if (resumed.agentBinary !== binary || resumed.startNew || resumed.providerSessionId !== "ses_one") {
+      throw Error("The selected provider session was not resumed");
+    }
+  }
+  document.body.dataset.result = "passed";
+})().catch(error => { document.body.dataset.result = error.message; });
 """
-    completed = subprocess.run(
-        [str(NODE), "-e", script, str(asset), str(shared_asset), workflow], capture_output=True, text=True,
-        timeout=10, check=False,
+    completed = browser_file_dom(
+        "<!doctype html><style>" + styles + "</style><body><script>"
+        + shared + "\n".join(wrappers) + probe + "</script>",
+        tmp_path,
     )
     assert completed.returncode == 0, completed.stderr
+    assert '<body data-result="passed">' in completed.stdout, (
+        completed.stdout.rsplit("<body", 1)[-1].split(">", 1)[0]
+    )

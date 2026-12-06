@@ -979,18 +979,18 @@ eval(`${code}
         self.assertIn("async function startAgent(runtime, options = {})", creative)
         self.assertIn("help: {", creative)
         self.assertIn("Develop long-form writing", creative)
-        self.assertIn("async function chooseCreativeAgentSession", creative)
+        self.assertIn("function chooseCreativeAgentSession", creative)
         self.assertIn("function payloadWithCreativeSession(payload)", creative)
         self.assertIn("selected_session_id: sessionId", creative)
-        self.assertIn('params.set("agent_binary", binary)', creative)
-        self.assertIn('contextUrl(`/api/creative/agent/sessions?${params}`)', creative)
+        self.assertIn("chooseCreativeSession({", creative)
+        self.assertIn('"/api/creative/agent/sessions"', agent_pane_tools)
         self.assertNotIn(
             '`${contextUrl("/api/creative/agent/sessions")}?${query}`',
             creative,
         )
         self.assertIn("if (!choice) {\n      return null;\n    }", creative)
         self.assertIn("return startPayload;", creative)
-        self.assertIn('placeholder="ElectroBoy id or Codex UUID"', creative)
+        self.assertIn('placeholder="Session ID"', agent_pane_tools)
         self.assertIn("function selectFolder(runtime, path, options = {})", creative)
         self.assertIn("function renderNavigation(container, runtime)", creative)
         self.assertIn('const WORKFLOW_ID = "creative-writing"', creative)
@@ -1378,7 +1378,7 @@ eval(`${code}
         self.assertIn('PANE_KIND === "calendar"', pane_window)
         self.assertIn('if (kind === "assignments") return "Assignments";', pane_window)
         self.assertIn('PANE_KIND === "assignments"', pane_window)
-        self.assertIn(".ad-hoc-session-dialog", shell_css)
+        self.assertIn(".ad-hoc-session-dialog", pane_css)
         self.assertIn('id="showHelp"', template)
         self.assertIn('id="helpOverlay"', template)
         self.assertIn('class="workflow-topbar"', template)
@@ -2049,24 +2049,24 @@ eval(`${code}
             )
         ]
         self.assertNotIn("hideArtifactPreview()", ad_hoc_start)
-        self.assertIn('contextUrl(`/api/agents/ad-hoc/sessions?${params}`)', software)
-        self.assertIn("function ensureAdHocSessionDialog()", software)
-        self.assertIn('class="ad-hoc-session-name"', software)
+        self.assertIn('historyEndpoint: "/api/agents/ad-hoc/sessions"', software)
+        self.assertIn("chooseSession({", software)
+        self.assertIn("chooseCreativeSession({", creative)
+        self.assertIn("chooseCreativeSession({", PANE_WINDOW_HTML)
+        for workflow in (software, creative, PANE_WINDOW_HTML):
+            self.assertNotIn('class="ad-hoc-clear-open"', workflow)
+        chooser = agent_pane_tools.split("async function chooseSession({", 1)[1].split(
+            "function chooseCreativeSession({", 1
+        )[0]
+        self.assertIn('class="ad-hoc-session-name"', chooser)
+        self.assertIn("configureClearHistory({", chooser)
+        self.assertNotIn("configureAgentChoice(", chooser)
         self.assertIn('class="ad-hoc-delete-history"', agent_pane_tools)
         self.assertIn('class="ad-hoc-clear-select-all"', agent_pane_tools)
         self.assertIn('class="ad-hoc-session-list ad-hoc-clear-list"', agent_pane_tools)
-        self.assertIn('clearDialog.showModal()', agent_pane_tools)
-        self.assertIn('agentSelect.closest(".agent-launch-selection").hidden = true', software)
-        self.assertIn('Also delete session history', agent_pane_tools)
-        self.assertIn('/api/agents/ad-hoc/sessions/clear', software)
-        self.assertIn("configureClearHistory(", software)
-        self.assertIn("configureClearHistory(", creative)
-        self.assertIn("configureClearHistory(", PANE_WINDOW_HTML)
-        self.assertIn('deleteBox.checked = false', agent_pane_tools)
-        self.assertIn('class="ad-hoc-session-name"', creative)
-        self.assertIn('session.name || session.title || "Ad-hoc session"', software)
-        self.assertIn('session.name || session.title || "Creative session"', creative)
-        self.assertIn('session.name || session.title || "Creative session"', PANE_WINDOW_HTML)
+        self.assertIn("clearDialog.showModal()", agent_pane_tools)
+        self.assertIn("Also delete session history", agent_pane_tools)
+        self.assertIn("deleteBox.checked = false", agent_pane_tools)
         self.assertIn("provider_session_id: choice.providerSessionId", ad_hoc_start)
         self.assertIn('name: choice.name || ""', ad_hoc_start)
         self.assertIn('name: choice.name || ""', creative)
@@ -2116,15 +2116,9 @@ eval(`${code}
         self.assertNotIn('contextUrl("/api/sessions/message")', creative)
         self.assertIn("const explicitSessionId = String(options.sessionId", creative)
         self.assertIn("choice = await chooseCreativeAgentSession({", creative)
-        self.assertIn("function creativeSessionCanContinue(session)", creative)
-        self.assertIn(
-            'String(session.status || "") !== "running"\n'
-            "        && session.resumable !== false",
-            creative,
-        )
-        self.assertIn(".filter(creativeSessionCanContinue)", creative)
-        self.assertIn("CODEX_SESSION_ID_PATTERN.test(manualId)", creative)
-        self.assertIn("{ providerSessionId: manualId, startNew: false }", creative)
+        self.assertIn('session.resumable !== false', agent_pane_tools)
+        self.assertIn("supportsServiceSessions: true", agent_pane_tools)
+        self.assertIn("providerSessionId: manualId, startNew: false", agent_pane_tools)
         self.assertIn("startNew: true,", documents)
         self.assertNotIn("function projectStageActions()", app)
         self.assertNotIn("function appendCreativeTreeEntry", app)
@@ -3440,7 +3434,7 @@ eval(`${code}
         self.assertEqual(css_status, 200)
         self.assertEqual(css_type, "text/css; charset=utf-8")
         self.assertIn(b":root", css_body)
-        self.assertIn(b".ad-hoc-session-dialog", css_body)
+        self.assertIn(b".ad-hoc-session-dialog", pane_css_body)
         self.assertEqual(select_css_status, 200)
         self.assertEqual(select_css_type, "text/css; charset=utf-8")
         self.assertIn(b".electroboy-select-menu", select_css_body)
@@ -4093,30 +4087,16 @@ eval(`${code}
             PANE_WINDOW_HTML,
         )
         self.assertIn(
-            "contextUrl(`/api/creative/agent/sessions?${params}`)",
-            PANE_WINDOW_HTML,
-        )
-        self.assertIn(
             "? await choosePaneCreativeAgentSession(activeTarget)",
             PANE_WINDOW_HTML,
         )
-        self.assertIn(
-            "function paneCreativeSessionCanContinue(session)",
-            PANE_WINDOW_HTML,
-        )
-        self.assertIn("session.resumable !== false", PANE_WINDOW_HTML)
-        self.assertIn(
-            ".filter(paneCreativeSessionCanContinue)",
-            PANE_WINDOW_HTML,
-        )
+        self.assertIn("chooseCreativeSession({", PANE_WINDOW_HTML)
         self.assertIn('scope: "document",', PANE_WINDOW_HTML)
         self.assertIn('session_id: choice.sessionId || "",', PANE_WINDOW_HTML)
         self.assertIn(
             'provider_session_id: choice.providerSessionId || "",',
             PANE_WINDOW_HTML,
         )
-        self.assertIn("return { startNew: true };", PANE_WINDOW_HTML)
-        self.assertIn('placeholder="ElectroBoy id or Codex UUID"', PANE_WINDOW_HTML)
         self.assertIn('startAgent: startPaneDocumentAgent', PANE_WINDOW_HTML)
         self.assertIn("function refreshSessions()", PANE_WINDOW_HTML)
         self.assertIn("function selectAgentSession(sessionId)", PANE_WINDOW_HTML)

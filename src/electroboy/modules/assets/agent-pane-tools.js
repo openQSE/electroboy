@@ -39,10 +39,14 @@
     return button(label, action, `pane-tool-menu-button ${className}`.trim());
   }
 
-  async function configureAgentChoice(dialog, contextUrl, initialBinary, onChange) {
+  async function loadAgentConfig(contextUrl) {
     const response = await fetch(contextUrl("/api/workspaces/agent-config"));
     if (!response.ok) throw new Error("Could not load agent selections.");
-    const config = await response.json();
+    return response.json();
+  }
+
+  async function configureAgentChoice(dialog, contextUrl, initialBinary, onChange) {
+    const config = await loadAgentConfig(contextUrl);
     let label = dialog.querySelector(".agent-launch-selection");
     if (!label) {
       label = document.createElement("label");
@@ -536,15 +540,223 @@
     return { refresh };
   }
 
+  let dismissSessionChooser = () => {};
+
+  function sessionOption(session) {
+    const label = document.createElement("label");
+    label.className = "ad-hoc-session-option";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "ad-hoc-session";
+    input.value = session.provider_session_id || session.electroboy_session_id || session.session_id || "";
+    input.disabled = Boolean(session.deletion_pending);
+    input.dataset.providerSession = session.provider_session_id || "";
+    input.dataset.selectionStatus = session.selection_status || session.metadata?.selection_status || "";
+    const copy = document.createElement("span");
+    copy.className = "ad-hoc-session-option-copy";
+    const title = document.createElement("strong");
+    title.textContent = session.name || session.title || "Agent session";
+    input.dataset.sessionName = title.textContent;
+    const details = document.createElement("span");
+    details.className = "ad-hoc-session-details";
+    const timestamp = session.updated_at || session.created_at || "";
+    const date = new Date(timestamp);
+    details.textContent = session.deletion_pending
+      ? `Deletion incomplete · ${input.value}`
+      : [Number.isNaN(date.getTime()) ? timestamp : date.toLocaleString(), input.value]
+        .filter(Boolean).join(" · ");
+    copy.append(title, details);
+    label.append(input, copy);
+    return label;
+  }
+
+  function sessionChoice(selected, manualId, supportsServiceSessions) {
+    if (!selected.value) return { startNew: true };
+    if (selected.value === "custom") {
+      const providerId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(manualId) ||
+        /^ses_[a-z0-9_-]+$/i.test(manualId);
+      if (providerId) return { providerSessionId: manualId, startNew: false };
+      if (supportsServiceSessions && manualId) return { sessionId: manualId, startNew: false };
+      return null;
+    }
+    return selected.dataset.providerSession
+      ? { providerSessionId: selected.value, startNew: false }
+      : { sessionId: selected.value, startNew: false };
+  }
+
+  async function chooseSession({
+    contextUrl, getContextId, historyEndpoint, agentBinary = "",
+    scope = {}, historyQuery = {}, supportsServiceSessions = false,
+  }) {
+    const workspace = getContextId();
+    const config = await loadAgentConfig(contextUrl);
+    const binary = agentBinary || config.backend;
+    if (!config.backends?.includes(binary)) throw new Error("Selected agent is unavailable.");
+    if (workspace !== getContextId()) return null;
+
+    const dialog = document.createElement("dialog");
+    dialog.className = "ad-hoc-session-dialog agent-session-chooser";
+    dialog.setAttribute("aria-label", "Start agent");
+    dialog.innerHTML = `
+      <form method="dialog" class="ad-hoc-session-form">
+        <header class="ad-hoc-session-header">
+          <div>
+            <h2>Start agent</h2>
+            <p>Start fresh or resume a session from this project.</p>
+          </div>
+          <button
+            type="button"
+            class="ad-hoc-session-close"
+            aria-label="Close"
+          >&times;</button>
+        </header>
+        <fieldset class="ad-hoc-session-options">
+          <legend>Session</legend>
+          <div class="ad-hoc-session-list"></div>
+          <label class="ad-hoc-session-option ad-hoc-session-custom">
+            <input type="radio" name="ad-hoc-session" value="custom">
+            <span class="ad-hoc-session-option-copy">
+              <strong>Resume by session ID</strong>
+              <input
+                class="ad-hoc-session-uuid"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Session ID"
+              >
+            </span>
+          </label>
+        </fieldset>
+        <label class="ad-hoc-session-name-field">
+          <span>Name</span>
+          <input
+            class="ad-hoc-session-name"
+            type="text"
+            autocomplete="off"
+            maxlength="120"
+            required
+            placeholder="What is this session for?"
+          >
+        </label>
+        <p class="ad-hoc-session-error" role="alert" hidden></p>
+        <footer class="ad-hoc-session-footer">
+          <button type="button" class="ad-hoc-clear-open">Clear history</button>
+          <button type="button" class="ad-hoc-session-cancel">Cancel</button>
+          <button type="submit" class="ad-hoc-session-submit">Start</button>
+        </footer>
+      </form>
+    `;
+    const form = dialog.querySelector("form");
+    const summary = dialog.querySelector(".ad-hoc-session-header p");
+    const list = dialog.querySelector(".ad-hoc-session-list");
+    const customInput = dialog.querySelector(".ad-hoc-session-uuid");
+    const customRadio = dialog.querySelector('input[value="custom"]');
+    const nameInput = dialog.querySelector(".ad-hoc-session-name");
+    const error = dialog.querySelector(".ad-hoc-session-error");
+    const submit = dialog.querySelector(".ad-hoc-session-submit");
+    function showError(message) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+    async function refreshHistory() {
+      const params = new URLSearchParams({ ...historyQuery, agent_binary: binary });
+      const response = await fetch(contextUrl(`${historyEndpoint}?${params}`), { cache: "no-store" });
+      const payload = await response.json().catch(() => ({ error: "Session history failed." }));
+      if (!response.ok) throw new Error(payload.error || "Session history failed.");
+      const sessions = (Array.isArray(payload.sessions) ? payload.sessions : [])
+        .filter(session => session.status !== "running" && session.status !== "created" &&
+          session.resumable !== false);
+      if (payload.document_path) summary.textContent = `Sessions scoped to ${payload.document_path}.`;
+      clearHistory.setSessions(sessions);
+      const newSession = sessionOption({ name: "New session" });
+      newSession.querySelector("input").checked = true;
+      list.replaceChildren(newSession, ...sessions.map(sessionOption));
+      nameInput.value = "";
+      submit.textContent = "Start";
+    }
+
+    const clearHistory = configureClearHistory({
+      dialog, submit, error, contextUrl, refreshHistory, binary, getContextId,
+      endpoint: `${historyEndpoint}/clear`, scope,
+    });
+    await refreshHistory();
+    if (workspace !== getContextId()) return null;
+    document.body.append(dialog);
+
+    form.onchange = ({ target }) => {
+      if (target.name !== "ad-hoc-session") return;
+      submit.textContent = target.value ? "Resume" : "Start";
+      nameInput.value = target.dataset.sessionName || "";
+      error.hidden = true;
+    };
+    customInput.onfocus = () => {
+      if (!customRadio.checked) nameInput.value = "";
+      customRadio.checked = true;
+      submit.textContent = "Resume";
+      error.hidden = true;
+    };
+
+    return new Promise(resolve => {
+      const finish = choice => {
+        dialog.close();
+        dialog.remove();
+        dismissSessionChooser = () => {};
+        resolve(choice);
+      };
+      dismissSessionChooser = () => finish(null);
+      const cancel = () => { if (clearHistory.dismiss()) finish(null); };
+      dialog.querySelector(".ad-hoc-session-close").onclick = cancel;
+      dialog.querySelector(".ad-hoc-session-cancel").onclick = cancel;
+      dialog.oncancel = event => { event.preventDefault(); cancel(); };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        const selected = form.querySelector('input[name="ad-hoc-session"]:checked');
+        const choice = sessionChoice(selected, customInput.value.trim(), supportsServiceSessions);
+        if (!choice) {
+          showError(supportsServiceSessions ? "Enter a session ID." : "Enter a valid Codex or OpenCode session ID.");
+          return;
+        }
+        const name = nameInput.value.trim();
+        if (!name) {
+          showError("Enter a session name.");
+          nameInput.focus();
+          return;
+        }
+        if (selected.dataset.selectionStatus === "unresolved" && !await confirmUnresolvedAgent(binary)) {
+          return;
+        }
+        if (workspace !== getContextId() || !dialog.open) return;
+        finish({ ...choice, name, agentBinary: binary });
+      };
+      dialog.showModal();
+    });
+  }
+
+  function chooseCreativeSession({
+    contextUrl, getContextId, agentBinary,
+    scope = "general", documentPath = "", activeTarget = null,
+  }) {
+    return chooseSession({
+      contextUrl, getContextId, agentBinary, supportsServiceSessions: true,
+      historyEndpoint: "/api/creative/agent/sessions",
+      scope: { scope, active_document: documentPath, active_target: activeTarget },
+      historyQuery: {
+        scope, active_document: documentPath,
+        target_type: activeTarget?.type || "", target_path: activeTarget?.path || "",
+      },
+    });
+  }
+
   function ensureClearHistoryDialog(chooser) {
     const existing = chooser.querySelector(".ad-hoc-clear-dialog");
     if (existing) return existing;
     const dialog = document.createElement("dialog");
-    dialog.className = "ad-hoc-session-dialog pane-session-dialog ad-hoc-clear-dialog";
+    dialog.className = "ad-hoc-session-dialog ad-hoc-clear-dialog";
     dialog.setAttribute("aria-label", "Clear session history");
     dialog.innerHTML = `
-      <div class="ad-hoc-session-form pane-session-form ad-hoc-clear-form">
-        <header class="ad-hoc-session-header pane-session-header">
+      <div class="ad-hoc-session-form ad-hoc-clear-form">
+        <header class="ad-hoc-session-header">
           <div><h2>Clear session history</h2>
             <p>Select completed sessions for this project and agent.</p></div>
         </header>
@@ -559,7 +771,7 @@
             This cannot be undone.</p>
           <p class="ad-hoc-clear-error" role="alert" hidden></p>
         </div>
-        <footer class="ad-hoc-session-footer pane-session-footer">
+        <footer class="ad-hoc-session-footer">
           <button type="button" class="ad-hoc-clear-cancel">Cancel</button>
           <button type="button" class="ad-hoc-clear-confirm" disabled>Clear selected</button>
         </footer>
@@ -571,7 +783,7 @@
 
   function configureClearHistory({
     dialog, submit, error, contextUrl, refreshHistory, endpoint, scope = {},
-    getContextId, getAgentSelect, renderOption,
+    getContextId, binary,
   }) {
     const workspace = getContextId();
     const clearButton = dialog.querySelector(".ad-hoc-clear-open");
@@ -594,7 +806,7 @@
     }
     clearButton.onclick = () => {
       clearList.replaceChildren(...visibleSessions.map((session, index) => {
-        const option = renderOption(session, index);
+        const option = sessionOption(session);
         const input = option.querySelector("input");
         input.type = "checkbox";
         input.value = session.provider_session_id;
@@ -620,8 +832,6 @@
     clearDialog.oncancel = (event) => { if (clearing) event.preventDefault(); };
     confirmClear.onclick = async () => {
       if (workspace !== getContextId()) return;
-      const agentSelect = getAgentSelect();
-      const binary = agentSelect.value;
       const ids = selectedClearIds();
       if (!ids.length || clearing) return;
       clearing = true;
@@ -631,7 +841,6 @@
       clearList.querySelectorAll("input").forEach((input) => { input.disabled = true; });
       clearButton.disabled = true;
       submit.disabled = true;
-      agentSelect.disabled = true;
       deleteBox.disabled = true;
       clearError.hidden = true;
       error.hidden = true;
@@ -644,7 +853,7 @@
         if (!response.ok) throw new Error(payload.error || "Could not clear sessions.");
         if (workspace !== getContextId()) return;
         clearDialog.close();
-        await refreshHistory(binary);
+        await refreshHistory();
         if (Array.isArray(payload.failed) && payload.failed.length) {
           error.textContent = payload.failed.map((item) => `${item.session_id}: ${item.error}`).join("; ");
           error.hidden = false;
@@ -661,7 +870,6 @@
         updateClearSelection();
         clearButton.disabled = visibleSessions.length === 0;
         submit.disabled = false;
-        agentSelect.disabled = false;
         deleteBox.disabled = false;
       }
     };
@@ -687,6 +895,7 @@
   }
 
   window.ElectroBoyAgentPaneTools = {
-    mount, configureAgentChoice, chooseAgentForLaunch, confirmUnresolvedAgent, configureClearHistory,
+    mount, configureAgentChoice, chooseAgentForLaunch, confirmUnresolvedAgent,
+    chooseSession, chooseCreativeSession, dismissSessionChooser: () => dismissSessionChooser(),
   };
 })();

@@ -43,133 +43,14 @@
       overflow: hidden;
     }
 
-    .ad-hoc-session-dialog {
-      width: min(680px, calc(100vw - 40px));
-      max-height: min(720px, calc(100vh - 40px));
-      padding: 0;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--panel);
-      color: var(--ink);
-      box-shadow: 0 24px 64px rgb(15 31 48 / 28%);
-    }
-
-    .ad-hoc-session-dialog::backdrop {
-      background: color-mix(in srgb, var(--theme-panel, #0f1f30) 52%, transparent);
-      backdrop-filter: blur(2px);
-    }
-
-    .ad-hoc-session-form {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto auto;
-      max-height: min(720px, calc(100vh - 40px));
-    }
-
-    .ad-hoc-session-header,
-    .ad-hoc-session-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 16px 18px;
-      background: var(--top-surface);
-    }
-
-    .ad-hoc-session-header {
-      border-bottom: 1px solid var(--border);
-    }
-
-    .ad-hoc-session-header h2,
-    .ad-hoc-session-header p {
-      margin: 0;
-    }
-
-    .ad-hoc-session-header h2 {
-      font-size: 16px;
-      font-weight: 600;
-    }
-
-    .ad-hoc-session-header p {
-      margin-top: 3px;
-      color: var(--muted);
-      font-size: var(--ui-small-font-size);
-    }
-
-    .ad-hoc-session-close {
-      width: 32px;
-      height: 32px;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--muted);
-      cursor: pointer;
-      font: inherit;
-      font-size: 22px;
-    }
-
-    .ad-hoc-session-close:hover,
-    .ad-hoc-session-close:focus-visible {
-      border-color: var(--border);
-      background: var(--blue-surface-hover);
-      color: var(--ink);
-    }
-
-    .ad-hoc-session-options {
-      min-width: 0;
-      margin: 0;
-      padding: 14px 18px 18px;
-      overflow: auto;
-      border: 0;
-    }
-
-    .ad-hoc-session-options legend {
-      padding: 0 0 8px;
-      color: var(--muted);
-      font-size: var(--ui-small-font-size);
-      font-weight: 600;
-      text-transform: uppercase;
-    }
-
-    .ad-hoc-session-list {
-      display: grid;
-      gap: 7px;
-    }
-
-    .ad-hoc-session-option {
-      display: grid;
-      grid-template-columns: 18px minmax(0, 1fr);
-      gap: 10px;
-      align-items: start;
-      min-width: 0;
-      padding: 11px 12px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--panel);
-      cursor: pointer;
-    }
-
-    .ad-hoc-session-option:has(input[type="radio"]:checked),
-    .ad-hoc-session-option:has(input[type="checkbox"]:checked) {
-      border-color: var(--active);
-      background: var(--active-soft);
-      box-shadow: 0 0 0 1px var(--active);
-    }
-
-    .ad-hoc-session-option input[type="radio"],
-    .ad-hoc-session-option input[type="checkbox"] {
-      margin: 3px 0 0;
-      accent-color: var(--active);
-    }
-
-    .corkboard-delete-dialog {
+    .ad-hoc-session-dialog.corkboard-delete-dialog {
       border-color: color-mix(in srgb, var(--theme-accent, #ff5f6d) 72%, transparent);
       box-shadow:
         0 0 0 1px rgba(255, 95, 109, 0.28),
         0 24px 72px rgba(130, 18, 34, 0.52);
     }
 
-    .corkboard-delete-dialog::backdrop {
+    .ad-hoc-session-dialog.corkboard-delete-dialog::backdrop {
       background: color-mix(in srgb, var(--theme-bg, #31040c) 72%, transparent);
     }
 
@@ -182,7 +63,7 @@
       color: var(--theme-error, #ffb4bd);
     }
 
-    .corkboard-delete-dialog .ad-hoc-session-option:has(input:checked) {
+    .ad-hoc-session-dialog.corkboard-delete-dialog .ad-hoc-session-option:has(input:checked) {
       border-color: var(--theme-accent, #ff5f6d);
       background: color-mix(in srgb, var(--theme-error-soft, #8f1828) 18%, transparent);
       box-shadow: 0 0 0 1px #ff5f6d;
@@ -198,79 +79,6 @@
       color: var(--theme-on-accent, #fff4f5);
     }
 
-    .ad-hoc-session-option-copy {
-      display: grid;
-      min-width: 0;
-      gap: 3px;
-    }
-
-    .ad-hoc-session-option-copy strong {
-      overflow: hidden;
-      font-weight: 600;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .ad-hoc-session-details {
-      overflow: hidden;
-      color: var(--muted);
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: var(--ui-small-font-size);
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .ad-hoc-session-custom {
-      margin-top: 10px;
-    }
-
-    .ad-hoc-session-uuid {
-      width: 100%;
-      min-width: 0;
-      height: 32px;
-      padding: 5px 8px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--panel);
-      color: var(--ink);
-      font: 12px ui-monospace, SFMono-Regular, Consolas, monospace;
-    }
-
-    .ad-hoc-session-name-field {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: center;
-      gap: 12px;
-      padding: 0 18px 14px;
-      color: var(--muted);
-      font-size: var(--ui-small-font-size);
-      font-weight: 600;
-    }
-
-    .ad-hoc-session-name {
-      min-width: 0;
-      height: 34px;
-      padding: 6px 9px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--panel);
-      color: var(--ink);
-      font: inherit;
-      font-weight: 400;
-    }
-
-    .ad-hoc-session-error {
-      margin: 0;
-      padding: 9px 18px;
-      border-top: 1px solid var(--theme-border, #f1b8b4);
-      background: var(--theme-raised, #fff0ef);
-      color: var(--error);
-    }
-
-    .ad-hoc-session-error[hidden] {
-      display: none;
-    }
-
     #corkboardGenerationPicker .ad-hoc-session-custom {
       display: grid;
       gap: 6px;
@@ -281,40 +89,11 @@
       font-weight: 600;
     }
 
-    .ad-hoc-session-footer {
-      justify-content: flex-end;
-      padding-block: 12px;
-      border-top: 1px solid var(--border);
-    }
-
-    .ad-hoc-session-footer button {
-      min-width: 86px;
-      height: 34px;
-      padding: 0 14px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: var(--panel);
-      color: var(--ink);
-      cursor: pointer;
-      font: inherit;
-    }
-
-    .ad-hoc-session-footer .ad-hoc-session-submit {
-      border-color: var(--active);
-      background: var(--active);
-      color: var(--theme-on-accent, #ffffff);
-    }
-
-    .ad-hoc-session-footer button:hover,
-    .ad-hoc-session-footer button:focus-visible {
-      filter: brightness(0.95);
-    }
-
-    .agent-session-rename-dialog {
+    .ad-hoc-session-dialog.agent-session-rename-dialog {
       width: min(480px, calc(100vw - 40px));
     }
 
-    .agent-session-rename-form {
+    .ad-hoc-session-form.agent-session-rename-form {
       grid-template-rows: auto auto auto;
     }
 
