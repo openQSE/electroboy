@@ -217,15 +217,13 @@ class AgentSession:
     def send(self, message: str) -> None:
         if not self.is_active():
             raise AgentSessionError(f"{self.label} is not running")
-        if self._master_fd is None:
-            raise AgentSessionError(f"{self.label} input is not available")
-        try:
-            for index, text in enumerate(_terminal_input_chunks_for_message(message)):
-                if index > 0:
-                    time.sleep(TERMINAL_SUBMIT_DELAY_SECONDS)
-                os.write(self._master_fd, text.encode("utf-8"))
-        except OSError as error:
-            raise AgentSessionError(f"could not write to {self.label}: {error}")
+        text, enter = _terminal_input_chunks_for_message(
+            message,
+            bracketed_paste=self.metadata.get("provider") == "codex",
+        )
+        self.send_raw(text)
+        time.sleep(TERMINAL_SUBMIT_DELAY_SECONDS)
+        self.send_raw(enter)
 
     def send_key(self, key: str) -> None:
         if not self.is_active():
@@ -602,14 +600,6 @@ class TmuxAgentSession(AgentSession):
         self._reader_thread.start()
         self._waiter_thread.start()
 
-    def send(self, message: str) -> None:
-        if not self.is_active():
-            raise AgentSessionError(f"{self.label} is not running")
-        for index, text in enumerate(_terminal_input_chunks_for_message(message)):
-            if index > 0:
-                time.sleep(TERMINAL_SUBMIT_DELAY_SECONDS)
-            self.send_raw(text)
-
     def send_key(self, key: str) -> None:
         if not self.is_active():
             raise AgentSessionError(f"{self.label} is not running")
@@ -833,10 +823,14 @@ def _terminal_input_for_key(key: str) -> str:
         )
 
 
-def _terminal_input_chunks_for_message(message: str) -> list[str]:
+def _terminal_input_chunks_for_message(
+    message: str, *, bracketed_paste: bool = False,
+) -> list[str]:
     text = message.replace("\r\n", "\n").replace("\r", "\n")
     text = text.rstrip("\n")
-    if "\n" in text:
+    # Codex can treat Enter after a burst of typed characters as part of the
+    # paste. Mark composer text explicitly so the following Enter submits it.
+    if bracketed_paste or "\n" in text:
         return [f"\x1b[200~{text}\x1b[201~", "\r"]
     return [text, "\r"]
 

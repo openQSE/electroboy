@@ -12455,6 +12455,23 @@ eval(`(async () => {
         self.assertEqual(_terminal_input_for_message("hello"), "hello\r")
         self.assertEqual(_terminal_input_chunks_for_message("hello"), ["hello", "\r"])
 
+    def test_codex_terminal_submits_single_line_as_explicit_paste(self) -> None:
+        for session_type in (AgentSession, TmuxAgentSession):
+            with self.subTest(backend=session_type.__name__):
+                session = session_type(
+                    ["codex-atoz"], ROOT, metadata={"provider": "codex"},
+                )
+                with (
+                    mock.patch.object(session, "is_active", return_value=True),
+                    mock.patch.object(session, "send_raw") as send_raw,
+                ):
+                    session.send("hello")
+
+                self.assertEqual(
+                    send_raw.call_args_list,
+                    [mock.call("\x1b[200~hello\x1b[201~"), mock.call("\r")],
+                )
+
     def test_terminal_input_supports_named_enter_key(self) -> None:
         self.assertEqual(_terminal_input_for_key("enter"), "\r")
         self.assertEqual(_terminal_input_for_key("escape"), "\x1b")
