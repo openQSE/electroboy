@@ -1,0 +1,280 @@
+# LaTeX project workspace design
+
+## Purpose and scope
+
+The LaTeX workspace opens a local project, including an extracted Overleaf
+source export, and provides source editing and a compiled PDF preview. Its
+distinctive interaction is inverse search. Double-clicking the PDF opens the
+corresponding source file and highlights the mapped line.
+
+The workspace has three resizable vertical panes. The left pane contains the
+project tree, the middle pane contains the source editor and Compile button,
+and the right pane contains the PDF preview. The source files remain the
+authoritative project content.
+
+This design covers local directories. Users extract an Overleaf ZIP before
+opening it. Direct ZIP import, Overleaf synchronization, HTML rendering,
+collaboration, and forward search are outside this scope.
+
+## Workspace and interaction
+
+The LaTeX tab offers an Open Project action using the existing directory
+selection mechanism. A project is a directory with a user-selected main `.tex`
+file. Detect likely main files from `\\documentclass` and suggest a choice;
+ask the user to choose when the selection is ambiguous or detection fails.
+Allow the main file to be changed without reopening the project.
+Remember this choice and pane widths in the module's workspace state, keyed
+by project identity. Reopening a missing project gives a useful error.
+
+The tree displays directories and files, expands directories on demand, and
+supports creating files and directories, renaming, and deleting entries. An
+Add Images action accepts one or more local image files and copies their bytes
+into a selected project directory. Preserve the original filenames and image
+data. Report collisions and let the user choose a different name or cancel;
+do not silently overwrite files. Refresh the destination tree after import.
+Ask for confirmation before deletion, including recursive directory deletion.
+Reject collisions and invalid paths, and refresh affected tree entries after
+each operation. Rename or deletion of the open file or main file updates the
+workspace selection; a deleted main file must be selected again before a
+build. Images and other binary files remain visible in the tree; opening them
+must not decode or overwrite them as text.
+
+The editor opens text files from the tree, including `.tex`, `.bib`, `.sty`,
+and `.cls` files. Preserve their contents and encoding on ordinary edits.
+Provide the applicable controls of the existing Markdown **source** editor,
+including save, font size, and find and replace, using shared mechanisms where
+practical. Markdown-specific rich formatting must not rewrite LaTeX source.
+Identify any other existing source-editor controls during implementation and
+preserve their applicable behavior. Show the active path, dirty state, save
+status, and errors. Protect unsaved edits when switching files, reopening a
+project, renaming or deleting the open file, or navigating away. Detect
+external changes before saving and ask the user how to resolve a conflict.
+
+Attach a Tools context menu to the middle editor pane, using the existing pane
+tools presentation and keyboard interaction. The File tab provides the
+reference for these controls:
+
+- **Navigation** provides back and forward through opened project files, with
+  unavailable directions disabled and unsaved-change protection.
+- **Find** searches the active source file, shows the match count, navigates to
+  previous and next matches, supports match case, and replaces the selected
+  match. Support the File tab's Ctrl+F, Enter, Shift+Enter, and Escape behavior.
+- **View** adjusts editor font size with a visible current value, independently
+  of PDF zoom.
+- **Actions** provide Open, New, Close, Refresh, and Open in IDE where the
+  corresponding project-file operation is available. Refresh protects unsaved
+  changes and uses the existing conflict handling. PDF download remains
+  available for the compiled document.
+
+Disable or hide actions when no suitable target exists. File tab actions tied
+to Markdown export, corkboard generation, or a document agent do not apply to
+LaTeX source without explicit support. The editor and PDF are simultaneously
+visible, so a Preview/Edit mode switch is unnecessary. Reuse the pane tools
+controller and shared editor interfaces where applicable; keep LaTeX-specific
+actions in the LaTeX capability.
+
+Each divider is draggable and keyboard accessible, with usable minimum pane
+widths. Pane resizing does not discard editor state. At narrow widths allow
+horizontal scrolling rather than hiding a pane. The PDF view supports page
+navigation, zoom, and scrolling. Show an empty state until a build succeeds.
+
+Double-clicking an image in the tree opens it in the default image viewer on
+the machine running the ElectroBoy service. Launch the system's default file
+handler with the validated project path, without a shell. Report an error if
+no handler is available or the launch fails. The interface identifies that
+the viewer opens on the service machine; when the browser is remote, it does
+not assume that the viewer appears on the browser's machine. Other binary
+files remain visible but are not opened in the text editor.
+
+## Compilation and preview
+
+Use pdfLaTeX as the supported engine. The ElectroBoy service installation must provide
+`pdflatex`, `latexmk`, `synctex`, and the TeX packages needed by supported
+projects. A Python package dependency alone does not install a TeX distribution;
+installation and upgrade instructions must cover the platform-specific TeX
+distribution and its packages. The installer must verify the tools and report
+an actionable failure when they are missing. Document the supported platforms,
+installation commands, and package requirements after validating them. Project
+dependencies beyond the installed TeX packages must be reported clearly in the
+build log. Projects requiring XeLaTeX or LuaLaTeX are outside this design.
+The browser client requires no TeX tools. Compilation and SyncTeX lookup run on
+the machine hosting the service, including when the browser is remote.
+
+Use `latexmk` to run `pdflatex` on the selected main file. Report missing
+tools and build failures in the interface with actionable diagnostics, including
+when a tool is removed after installation. Run with a fixed argument list,
+never a shell command assembled from project paths. Enable SyncTeX and
+noninteractive error handling, disable shell escape by default, and set a
+bounded execution time. Bibliography and repeated passes are handled by
+`latexmk` when supported by the installed tools and project configuration.
+
+Compile saves the active editor first. A failed save or unresolved external
+change blocks compilation. Run one build at a time per project and disable
+duplicate requests while it runs. Build from the project directory so relative
+inputs resolve, with generated output in a dedicated project-local build
+directory excluded from the source tree. Preserve the last successful PDF
+and its matching SyncTeX data on failure. Show that preview as stale, display
+the build log and status, and do not associate it with failed build output.
+Publish a new PDF and SyncTeX pair only after successful completion. Mark the
+preview stale when source files change after the build; do not imply that the
+preview includes unsaved changes. Offer PDF download from the successful build.
+
+Collect compiler diagnostics with the build result and show a clear failure
+summary, the reported message, source file, and line when available. Keep the
+full build log accessible for context. Parse file-and-line diagnostics from the
+compiler output, validate paths against the project root, and make each mapped
+error selectable. On failure, open the first mapped error and highlight its
+line; selecting another mapped error navigates to it in the same way. Preserve
+unsaved edits through the normal file-switch flow. If a diagnostic has no valid
+source location, display its message and log without guessing a line. If the
+source changed after the build began, mark its diagnostic location as possibly
+outdated. Warnings remain distinguishable from errors. CLI compilation reports
+the same diagnostics and returns a nonzero status on failure.
+
+Use a packaged PDF.js viewer so the application receives page coordinates
+from double-clicks. Package the viewer and worker locally, with their license,
+instead of depending on a remote CDN. PDF.js renders the PDF; it does not
+perform source mapping. The service invokes the installed `synctex` utility
+against the matching successful build to resolve a page and position. Convert
+the click through the PDF viewport transform into the coordinate convention
+expected by SyncTeX, accounting for zoom and rotation. Validate mapping with
+real documents rather than relying on an assumed coordinate conversion.
+
+On a successful lookup, resolve the returned source path inside the project,
+open that file, scroll to the one-based source line, and visibly highlight it.
+Use a column only if the mapping supplies a usable one. Preserve unsaved edits
+through the normal file-switch flow. If the mapping is absent, invalid, stale,
+or outside the project, show a clear message and leave the editor intact.
+Because edits after compilation can move lines, warn that a stale preview may
+point to an outdated location. A build identifier binds each lookup to the
+displayed PDF and SyncTeX pair; discard responses for an older preview.
+
+## Ownership and boundaries
+
+Implement LaTeX as a reusable capability under `src/electroboy/modules/`,
+with module-owned routes, frontend assets, and namespaced state. Register it
+through the existing module and frontend contribution mechanisms, and update
+both aggregate and split-package metadata. Keep project file operations,
+build orchestration, and SyncTeX lookup in a reusable backend service; route
+handlers translate requests and responses. The frontend owns pane layout,
+editing interactions, PDF rendering, and display state. Reuse existing file
+browser and document-editor behavior through supported interfaces where it
+fits; extract a small shared interface only where necessary. The Markdown
+renderer and Markdown PDF exporter are not LaTeX compilers.
+
+Expose narrow operations for opening a project, listing and modifying entries,
+reading and saving text, importing images, opening images in the system viewer,
+starting and inspecting a build, fetching the current PDF, and resolving a PDF
+location. Requests identify the selected project and
+use project-relative paths. Responses provide explicit errors and build IDs.
+Persist settings separately from source files through existing workspace state
+facilities. Avoid a new central global or workflow-specific dependency.
+
+Expose the same backend capability through ElectroBoy CLI commands. Provide
+`electroboy latex compile` for a project directory and main file, and
+`electroboy latex inverse-search` for a successful build, PDF page, and
+coordinates. Provide `electroboy latex check` to report tool availability.
+The commands produce useful diagnostics and exit nonzero on failure; inverse
+search also offers machine-readable output containing the source path and
+line. Define exact arguments and output in CLI help and user documentation.
+CLI and service routes call the same Python operations and use the same build
+and mapping rules. The GUI calls the service routes, which use that capability;
+it does not launch a separate CLI process or implement a second compiler path.
+
+Resolve paths against the selected project root for every operation, including
+SyncTeX results. Reject traversal and symlink escapes. Limit destructive
+operations to that root. Treat imported projects as executable build input:
+TeX and project build configuration can invoke programs or access files, so
+run builds only when the user presses Compile, clearly identify the project,
+and constrain the process according to the service's available isolation.
+Disabling shell escape alone is not a sandbox. Do not claim untrusted projects
+are safe to compile without an actual isolation boundary. Clean up temporary
+builds on timeout and ensure failed or concurrent builds cannot replace a
+published PDF and SyncTeX pair.
+
+## Implementation checklist
+
+Complete and review each phase before the next. Record decisions and validation
+artifacts through the project's development workflow. Changes to scope or
+behavior require updating this document and obtaining design approval before
+implementation proceeds.
+
+### Phase 1 — Project capability
+
+- [ ] Review and approve requirements, this design, and the phased plan.
+- [ ] Register the reusable capability and package its backend and assets in
+      aggregate and split installations.
+- [ ] Implement project selection, main-file detection and selection, and
+      namespaced workspace settings.
+- [ ] Implement bounded tree listing, creation, rename, and deletion; handle
+      collisions, symlinks, and selection changes.
+- [ ] Import image files into a selected directory without changing their
+      bytes or silently overwriting an existing file. Open images with the
+      service machine's default viewer on double-click, and surface errors.
+- [ ] Test file operations, path boundaries, state restoration, and module
+      discovery. Review code and validation evidence.
+- [ ] Test image import, filename collisions, path validation, viewer launch
+      and launch failure, including clear behavior for remote browser users.
+
+### Phase 2 — Workspace and editor
+
+- [ ] Add the LaTeX tab, three accessible resizable panes, and project tree.
+- [ ] Integrate text editing and applicable Markdown source-editor controls,
+      font sizing, dirty state, save conflict handling, and safe navigation.
+- [ ] Add the editor pane's Tools context menu with applicable File tab
+      navigation, find and replace, font sizing, and file actions.
+- [ ] Verify Tools keyboard shortcuts, search and replacement, enabled states,
+      editor font sizing, navigation, and conflict handling.
+- [ ] Test file switching, unsaved edits, binary files, resizing, and existing
+      Markdown behavior. Add frontend static assertions in service tests.
+- [ ] Review code and validation evidence before proceeding.
+
+### Phase 3 — Build and PDF preview
+
+- [ ] Integrate the required TeX distribution, `latexmk`, and SyncTeX into the
+      supported service installation process. Verify tools and document platform
+      setup, package dependencies, and actionable installation failures.
+- [ ] Implement tool detection, bounded pdfLaTeX `latexmk` builds,
+      logs, save-before-build, and atomic publication of successful artifacts.
+- [ ] Display compiler diagnostics, highlight the first mapped error, and
+      support navigation to other errors while preserving unsaved edits. Show
+      the full log and handle unmapped or stale locations.
+- [ ] Add CLI commands for checking tools and compiling through the shared
+      backend; verify their help, results, and failure exit codes.
+- [ ] Package PDF.js and implement PDF display, navigation, zoom, and download.
+- [ ] Test successful and failed builds, missing tools, timeout, concurrent
+      requests, stale previews, and matching artifact publication.
+- [ ] Test diagnostics in main and included files, multiple errors, unmapped
+      messages, changed sources, and invalid paths. Verify CLI and GUI report
+      consistent failures.
+- [ ] Review package contents, code, and validation evidence.
+
+### Phase 4 — Inverse search and acceptance
+
+- [ ] Implement PDF coordinate conversion, SyncTeX lookup, path validation,
+      source navigation, line highlight, and stale-result handling.
+- [ ] Add the inverse-search CLI command and verify that it and the GUI service
+      route use the same lookup operation and return consistent mappings.
+- [ ] Exercise a multi-file project with figures and bibliography, including an
+      extracted Overleaf export, using the installed pdfLaTeX toolchain.
+- [ ] Verify clicks at multiple pages and zoom levels open the expected source;
+      exercise missing mappings and edits made after compilation.
+- [ ] Run focused service and capability tests, relevant composition and wheel
+      checks, and the full suite as appropriate. Record commands and results.
+- [ ] Complete code review, validation test review, validation, and
+      documentation review; resolve findings and record any limitations.
+
+## Acceptance criteria
+
+A user can open an extracted multi-file LaTeX project, manage its tree, edit
+source with the applicable Markdown source-editor controls, import images,
+open them in the service machine's default viewer by double-clicking, resize
+all panes, compile successfully, and inspect and download the resulting PDF. A
+double-click on mapped PDF content opens and highlights the corresponding
+source line. Failures leave source and the last successful preview intact and
+show clear diagnostics; mapped compiler errors open and highlight their source
+lines. The feature is discoverable and its assets are
+present in both aggregate and split-package installations. The documented
+installation process supplies and verifies the pdfLaTeX toolchain on each
+supported service platform. CLI commands and the GUI use the same service-side
+build and lookup capability; no TeX tools are required on the browser client.

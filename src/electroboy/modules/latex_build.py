@@ -1,0 +1,131 @@
+"""Compile LaTeX projects and map PDF positions back to source."""
+
+from __future__ import annotations
+
+import os
+import fcntl
+from pathlib import Path
+import re
+import signal
+import shutil
+import subprocess
+import tempfile
+import uuid
+
+from .latex_project import LatexProject
+
+BUILD_DIRECTORY = ".electroboy-latex-build"
+TOOLS = ("pdflatex", "latexmk", "synctex")
+
+
+def check_tools() -> dict[str, str | None]:
+    return {name: shutil.which(name) for name in TOOLS}
+
+
+def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
+    project = LatexProject(root)
+    source = project.path(main)
+    if source.suffix.lower() != ".tex" or not source.is_file():
+        raise ValueError("main file must be an existing .tex file")
+    missing = [name for name, path in check_tools().items() if not path]
+    if missing:
+        raise RuntimeError("missing LaTeX tools: " + ", ".join(missing))
+    build_root = project.path(BUILD_DIRECTORY)
+    build_root.mkdir(exist_ok=True)
+    lock = build_root / "build.lock"
+    descriptor = os.open(lock, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError("a build is already running for this project") from error
+        with tempfile.TemporaryDirectory(prefix="build-", dir=build_root) as directory:
+            command = ["latexmk", "-norc", "-pdf", "-interaction=nonstopmode",
+                       "-file-line-error", "-halt-on-error", "-synctex=1",
+                       "-pdflatex=pdflatex -no-shell-escape %O %S",
+                       f"-outdir={directory}", str(source)]
+            process = subprocess.Popen(command, cwd=project.root, text=True,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            try:
+                log, _ = process.communicate(timeout=timeout)
+                success = process.returncode == 0
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                log, _ = process.communicate()
+                log += "\nBuild timed out."
+                success = False
+            diagnostics = parse_diagnostics(project, log)
+            pdf = Path(directory) / (source.stem + ".pdf")
+            sync = Path(directory) / (source.stem + ".synctex.gz")
+            if success and pdf.is_file() and sync.is_file():
+                build_id = uuid.uuid4().hex
+                destination = build_root / build_id
+                destination.mkdir()
+                shutil.copy2(pdf, destination / pdf.name)
+                shutil.copy2(sync, destination / sync.name)
+                pointer = build_root / ("current-" + build_id)
+                pointer.write_text(build_id + "\n" + pdf.name + "\n", encoding="utf-8")
+                os.replace(pointer, build_root / "current")
+                return {"ok": True, "build_id": build_id, "pdf": pdf.name,
+                        "log": log, "diagnostics": diagnostics}
+            return {"ok": False, "log": log, "diagnostics": diagnostics}
+    finally:
+        os.close(descriptor)
+
+
+def parse_diagnostics(project: LatexProject, log: str) -> list[dict]:
+    diagnostics = []
+    for line in log.splitlines():
+        match = re.match(r"^(.+?\.tex):(\d+):\s*(.*)$", line)
+        if not match:
+            continue
+        raw_path = Path(match.group(1))
+        try:
+            relative = raw_path.relative_to(project.root) if raw_path.is_absolute() else raw_path
+            path = project.path(relative.as_posix())
+            if not path.is_file():
+                continue
+        except ValueError:
+            continue
+        diagnostics.append({"path": relative.as_posix(), "line": int(match.group(2)),
+                            "message": match.group(3)})
+    return diagnostics
+
+
+def current_pdf(root: str | Path) -> tuple[str, Path]:
+    project = LatexProject(root)
+    build_root = project.path(BUILD_DIRECTORY)
+    lines = (build_root / "current").read_text(encoding="utf-8").splitlines()
+    if len(lines) != 2 or not re.fullmatch(r"[0-9a-f]{32}", lines[0]):
+        raise ValueError("invalid build metadata")
+    if Path(lines[1]).name != lines[1] or not lines[1].endswith(".pdf"):
+        raise ValueError("invalid build metadata")
+    pdf = project.path(f"{BUILD_DIRECTORY}/{lines[0]}/{lines[1]}")
+    if not pdf.is_file():
+        raise FileNotFoundError("successful PDF is unavailable")
+    return lines[0], pdf
+
+
+def inverse_search(root: str | Path, build_id: str, page: int,
+                   x: float, y: float) -> dict:
+    project = LatexProject(root)
+    current_id, pdf = current_pdf(root)
+    if current_id != build_id:
+        raise ValueError("preview has changed; retry with the current build")
+    if page < 1 or x < 0 or y < 0:
+        raise ValueError("invalid PDF position")
+    result = subprocess.run(["synctex", "edit", "-o", f"{page}:{x}:{y}:{pdf}"],
+                            cwd=project.root, text=True, capture_output=True,
+                            timeout=15, check=False)
+    source = re.search(r"^Input:(.+)$", result.stdout, re.MULTILINE)
+    line = re.search(r"^Line:(\d+)$", result.stdout, re.MULTILINE)
+    if result.returncode or not source or not line:
+        raise ValueError("no source location for this PDF position")
+    path = Path(source.group(1))
+    if path.is_absolute():
+        path = path.relative_to(project.root)
+    resolved = project.path(path.as_posix())
+    if not resolved.is_file():
+        raise ValueError("mapped source file is unavailable")
+    return {"path": path.as_posix(), "line": int(line.group(1)), "build_id": build_id}
