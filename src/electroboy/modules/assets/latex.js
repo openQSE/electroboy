@@ -185,8 +185,10 @@
             iconButton(`Rename ${entry.path}`, "edit", () => renameEntry(entry.path)),
             iconButton(`Delete ${entry.path}`, "delete", () => deleteEntry(entry.path), "danger"));
           if (entry.directory) {
-            const disclosure = el("span", "", "latex-tree-disclosure");
-            disclosure.setAttribute("aria-hidden", "true");
+            const disclosure = button("", () => name.click());
+            disclosure.className = "latex-tree-disclosure";
+            disclosure.setAttribute("aria-label", `${expanded ? "Collapse" : "Expand"} ${entry.path}`);
+            disclosure.setAttribute("aria-expanded", String(expanded));
             row.append(disclosure);
           }
           parent.append(row);

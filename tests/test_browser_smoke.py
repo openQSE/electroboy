@@ -223,6 +223,57 @@ def browser_file_dom(page: str, root: Path) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
+def test_latex_folder_chevron_expands_and_collapses(tmp_path: Path) -> None:
+    asset = (Path(__file__).resolve().parents[1] /
+             "src/electroboy/modules/assets/latex.js").read_text()
+    page = """<!doctype html><html><body><div id="host"></div><script>
+window.ElectroBoyFrontend = {registerModule() {}};
+window.ElectroBoyPaneTools = {iconSvg() { return ''; }};
+window.open = (url) => {
+  const channel = new URL(url, location.href).searchParams.get('selection_channel');
+  setTimeout(() => window.dispatchEvent(new MessageEvent('message', {
+    origin:location.origin, source:window,
+    data:{type:'electroboy-file-browser-select', path:'/project', selection_channel:channel},
+  })), 0);
+  return window;
+};
+window.fetch = async (_url, options) => {
+  const body = JSON.parse(options.body);
+  let payload = {};
+  if (body.action === 'check') payload = {tools: {}};
+  if (body.action === 'open') payload = {root:'/project', candidates:['main.tex']};
+  if (body.action === 'list') payload = {entries: body.path
+    ? [{name:'intro.tex', path:'chapters/intro.tex', directory:false}]
+    : [{name:'chapters', path:'chapters', directory:true}]};
+  return {ok:true, json:async () => payload};
+};
+</script><script>""" + asset + """</script><script>
+const pause = () => new Promise(resolve => setTimeout(resolve, 30));
+(async () => {
+  window.ElectroBoyLatexPane.mount({host:document.querySelector('#host'), contextUrl:p=>p});
+  document.querySelector('.latex-open-project').click();
+  await pause(); await pause();
+  let toggle = document.querySelector('.latex-tree-disclosure');
+  if (!toggle || toggle.getAttribute('aria-expanded') !== 'false') throw Error('initial state');
+  toggle.click(); await pause(); await pause();
+  toggle = document.querySelector('.latex-tree-disclosure');
+  if (toggle.getAttribute('aria-expanded') !== 'true' ||
+      !document.querySelector('[aria-label="intro.tex"]')) throw Error('expand failed');
+  toggle.click(); await pause(); await pause();
+  toggle = document.querySelector('.latex-tree-disclosure');
+  if (toggle.getAttribute('aria-expanded') !== 'false' ||
+      document.querySelector('[aria-label="intro.tex"]')) throw Error('collapse failed');
+  document.querySelector('[aria-label="chapters"]').click(); await pause(); await pause();
+  if (!document.querySelector('[aria-label="intro.tex"]')) throw Error('folder name failed');
+  document.body.dataset.result = 'passed';
+})().catch(error => {document.body.dataset.result = error.message;});
+</script></body></html>"""
+    completed = browser_file_dom(page, tmp_path)
+    assert completed.returncode == 0, completed.stderr
+    assert 'data-result="passed"' in completed.stdout
+
+
+@pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
 def test_agent_context_tools_selection_and_info(tmp_path: Path) -> None:
     asset = (Path(__file__).resolve().parents[1] /
              "src/electroboy/modules/assets/agent-pane-tools.js").read_text()
