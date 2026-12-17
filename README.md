@@ -37,12 +37,14 @@ electroboy --help
 ```
 
 The LaTeX workspace runs pdfLaTeX on the machine hosting the ElectroBoy
-service. On Linux systems using apt or dnf, install its TeX Live dependencies
+service. On Linux systems using apt, install its TeX Live dependencies
 with `electroboy latex install` and verify them with `electroboy latex check`.
 The installation command uses the system package manager and may request
 administrator authentication. It installs `latexmk`, pdfLaTeX, SyncTeX, and
 common LaTeX and bibliography packages. A project may need additional TeX
 packages. Python package installation alone does not install these system tools.
+On other systems, install TeX Live and `latexmk` separately and run the check
+command on the service machine.
 
 Open an extracted project directory in the LaTeX pane, select its main `.tex`
 file, and use Compile to display its PDF. The CLI also supports

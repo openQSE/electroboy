@@ -94,8 +94,8 @@ Use pdfLaTeX as the supported engine. The ElectroBoy service installation must p
 `pdflatex`, `latexmk`, `synctex`, and the TeX packages needed by supported
 projects. A Python package dependency alone does not install a TeX distribution;
 installation and upgrade instructions must cover the platform-specific TeX
-distribution and its packages. On Linux, `electroboy latex install` installs the
-packages using apt or dnf, and `electroboy latex check` verifies the tools.
+distribution and its packages. On apt-based Linux, `electroboy latex install`
+installs the packages, and `electroboy latex check` verifies the tools.
 Python package installation and TeX system package installation are separate
 steps. The installer must verify the tools and report
 an actionable failure when they are missing. Document the supported platforms,
@@ -231,13 +231,13 @@ missing requirement or changes an agreed behavior.
       navigation, find and replace, font sizing, and file actions.
 - [x] Verify Tools keyboard shortcuts, search and replacement, enabled states,
       editor font sizing, navigation, and conflict handling.
-- [ ] Test file switching, unsaved edits, binary files, resizing, and existing
+- [x] Test file switching, unsaved edits, binary files, resizing, and existing
       Markdown behavior. Add frontend static assertions in service tests.
-- [ ] Review code and validation evidence before proceeding.
+- [x] Review code and validation evidence before proceeding.
 
 ### Phase 3 — Build and PDF preview
 
-- [ ] Integrate the required TeX distribution, `latexmk`, and SyncTeX into the
+- [x] Integrate the required TeX distribution, `latexmk`, and SyncTeX into the
       supported service installation process. Verify tools and document platform
       setup, package dependencies, and actionable installation failures.
 - [x] Implement tool detection, bounded pdfLaTeX `latexmk` builds,
@@ -253,7 +253,7 @@ missing requirement or changes an agreed behavior.
 - [x] Test diagnostics in main and included files, multiple errors, unmapped
       messages, changed sources, and invalid paths. Verify CLI and GUI report
       consistent failures.
-- [ ] Review package contents, code, and validation evidence.
+- [x] Review package contents, code, and validation evidence.
 
 ### Phase 4 — Inverse search and acceptance
 
@@ -287,8 +287,9 @@ missing requirement or changes an agreed behavior.
   inspected. Split-package startup checks pass for core alone and each workflow.
 - The full test suite was interrupted after unrelated browser smoke failures and
   an extended stall; it has not completed. A focused service and CLI regression
-  run passed. The apt package selection was simulated successfully on Ubuntu;
-  the dnf installation path has not been tested on a dnf-based system.
+  run passed. The apt package selection was simulated successfully on Ubuntu.
+  Rocky Linux's default repositories lacked several proposed dnf packages, so
+  automatic tool installation is limited to apt-based Linux.
 
 ## Acceptance criteria
 

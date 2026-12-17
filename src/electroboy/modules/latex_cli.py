@@ -41,10 +41,8 @@ class LatexCommands:
             if args.action == "install":
                 if shutil.which("apt-get"):
                     command = ["apt-get", "install", "-y", "latexmk", "texlive-latex-recommended", "texlive-latex-extra", "texlive-fonts-recommended", "texlive-bibtex-extra"]
-                elif shutil.which("dnf"):
-                    command = ["dnf", "install", "-y", "latexmk", "texlive-scheme-basic", "texlive-collection-latexrecommended", "texlive-collection-latexextra", "texlive-collection-fontsrecommended", "texlive-collection-bibtexextra"]
                 else:
-                    raise RuntimeError("automatic installation requires apt-get or dnf; install TeX Live and latexmk using your platform's package manager")
+                    raise RuntimeError("automatic installation requires apt-get; install TeX Live and latexmk using your platform's package manager, then run electroboy latex check")
                 if os.geteuid() != 0:
                     if not shutil.which("sudo"):
                         raise RuntimeError("installation needs administrator privileges; run this command as root")
