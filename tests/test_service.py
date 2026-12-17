@@ -133,6 +133,16 @@ from electroboy.state_store import StateError, StateStore  # noqa: E402
 
 
 class ServiceTests(unittest.TestCase):
+    def test_latex_pane_assets_are_registered(self) -> None:
+        modules = build_module_registry()
+        latex = modules.get("latex")
+        self.assertIsNotNone(latex)
+        self.assertIn("js/modules/latex.js", latex.assets)
+        self.assertIn("js/modules/pdf.worker.min.mjs", latex.assets)
+        pane = read_service_text_asset("pane-window.html")
+        self.assertIn('PANE_KIND === "latex"', pane)
+        self.assertIn("ElectroBoyLatexPane.mount", pane)
+
     def setUp(self) -> None:
         from uuid import uuid4
         from electroboy.adapters.codex_sessions import CodexSessionSummary

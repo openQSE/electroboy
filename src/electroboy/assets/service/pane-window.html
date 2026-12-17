@@ -971,6 +971,7 @@
       { id: "calendar", label: "Calendar" },
       { id: "code-learner", label: "Code Learner" },
       { id: "ide", label: "IDE" },
+      { id: "latex", label: "LaTeX" },
       { id: "mind-map", label: "Mind Map" },
       { id: "shell", label: "Shell" },
       { id: "scratch", label: "Scratch" },
@@ -1395,7 +1396,7 @@
         terminal.options.fontSize = fontSize;
         window.requestAnimationFrame(fitTerminal);
       }
-      paneFontControls.hidden = IS_ARTIFACT_PANE || PANE_KIND === "agenda";
+      paneFontControls.hidden = IS_ARTIFACT_PANE || PANE_KIND === "agenda" || PANE_KIND === "latex";
       if (document.activeElement !== paneFontLevel) {
         paneFontLevel.value = displayFontSize(fontSize);
       }
@@ -1476,6 +1477,7 @@
       if (kind === "calendar") return "Calendar";
       if (kind === "code-learner") return "Code Learner";
       if (kind === "ide") return "IDE";
+      if (kind === "latex") return "LaTeX";
       if (kind === "mind-map") return "Mind Map";
       if (kind === "progress") return "Progress";
       if (kind === "scratch") return "Scratch pad";
@@ -5520,6 +5522,12 @@
               window.opener.postMessage(message, window.location.origin);
             }
           },
+        });
+      }
+      else if (PANE_KIND === "latex" && window.ElectroBoyLatexPane) {
+        window.ElectroBoyLatexPane.mount({
+          host: paneContentSurface,
+          contextUrl,
         });
       }
       else if (PANE_KIND === "ide" && window.ElectroBoyIDEPane) {

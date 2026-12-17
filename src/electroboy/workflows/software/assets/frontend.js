@@ -1545,6 +1545,7 @@
       "agent",
       "artifact",
       "ide",
+      "latex",
       "corkboard",
       {
         kind: "agenda",

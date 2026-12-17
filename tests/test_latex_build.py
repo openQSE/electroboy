@@ -8,7 +8,9 @@ from zipfile import ZipFile
 
 import pytest
 
-from electroboy.modules.latex_build import compile_project, current_pdf, inverse_search
+from electroboy.modules.latex_build import (compile_project, current_pdf,
+                                            inverse_search, parse_diagnostics)
+from electroboy.modules.latex_project import LatexProject
 
 
 pytestmark = pytest.mark.skipif(
@@ -73,6 +75,23 @@ def test_build_lock_rejects_concurrent_build(tmp_path):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with pytest.raises(RuntimeError, match="already running"):
             compile_project(tmp_path, "main.tex")
+
+
+def test_unmapped_and_outside_diagnostics_are_not_navigable(tmp_path):
+    project = LatexProject(tmp_path)
+    (tmp_path / "main.tex").write_text("x", encoding="utf-8")
+    result = parse_diagnostics(project, "no location\n../outside.tex:2: error\nmain.tex:1: problem")
+    assert result == [{"path": "main.tex", "line": 1, "message": "problem"}]
+
+
+def test_multiple_errors_are_reported(tmp_path):
+    (tmp_path / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\n"
+        "\\badcommand\n\\otherbadcommand\n\\end{document}\n", encoding="utf-8"
+    )
+    result = compile_project(tmp_path, "main.tex")
+    assert not result["ok"]
+    assert {item["line"] for item in result["diagnostics"]} >= {3, 4}
 
 
 def test_timeout_kills_build_process_group_and_releases_lock(tmp_path):

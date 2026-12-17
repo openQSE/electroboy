@@ -57,3 +57,10 @@ def test_text_encoding_and_line_endings_are_preserved(tmp_path):
                   line_ending=data["line_ending"])
     assert result.status == 200
     assert source.read_bytes() == "café\r\nnext\r\nend\r\n".encode("latin-1")
+
+
+def test_binary_content_is_not_opened_as_text(tmp_path):
+    (tmp_path / "figure.pdf").write_bytes(b"%PDF\x00binary")
+    result = call(tmp_path, "read", path="figure.pdf")
+    assert result.status == 409
+    assert "binary" in result.payload["error"]

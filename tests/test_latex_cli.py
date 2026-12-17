@@ -19,3 +19,12 @@ def test_compile_returns_failure_and_prints_diagnostics(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert '"line": 7' in output
     assert '"path": "main.tex"' in output
+
+
+def test_inverse_search_returns_shared_mapping(monkeypatch, capsys):
+    expected = {"path": "sections/intro.tex", "line": 3, "build_id": "abc"}
+    monkeypatch.setattr("electroboy.modules.latex_cli.inverse_search",
+                        lambda *arguments: expected)
+    assert command_provider().run(["latex", "inverse-search", "/tmp/project",
+                                   "abc", "1", "150", "130"]) == 0
+    assert '"path": "sections/intro.tex"' in capsys.readouterr().out

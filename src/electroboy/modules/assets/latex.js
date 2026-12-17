@@ -1,0 +1,413 @@
+(function () {
+  "use strict";
+  function mount({ host, contextUrl }) {
+    const el = (tag, text = "", cls = "") => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      node.className = cls;
+      return node;
+    };
+    const button = (text, handler) => {
+      const node = el("button", text);
+      node.type = "button";
+      node.addEventListener("click", () => Promise.resolve().then(handler).catch(showError));
+      return node;
+    };
+    const input = (placeholder, type = "text") => {
+      const node = document.createElement("input");
+      node.type = type;
+      node.placeholder = placeholder;
+      node.setAttribute("aria-label", placeholder);
+      return node;
+    };
+    const workspace = el("div", "", "latex-workspace");
+    const treePane = el("section", "", "latex-pane latex-tree");
+    const editorPane = el("section", "", "latex-pane latex-editor-pane");
+    const previewPane = el("section", "", "latex-pane latex-preview");
+    const treeBar = el("div", "", "latex-toolbar");
+    const editorBar = el("div", "", "latex-toolbar");
+    const previewBar = el("div", "", "latex-toolbar");
+    const tree = el("div", "", "latex-tree-list");
+    const source = el("textarea", "", "latex-source");
+    source.spellcheck = false;
+    source.setAttribute("aria-label", "LaTeX source editor");
+    const status = el("div", "Open a project to begin.", "latex-status");
+    const buildStatus = el("div", "No PDF compiled.", "latex-status");
+    const log = el("pre", "", "latex-log");
+    const diagnosticList = el("div");
+    const pages = el("div", "", "latex-pdf-pages");
+    const pageNumberInput = input("PDF page", "number");
+    pageNumberInput.min = "1"; pageNumberInput.value = "1";
+    const main = document.createElement("select");
+    main.setAttribute("aria-label", "Main LaTeX file");
+    const selected = el("span", "No file open");
+    const state = { root: "", path: "", revision: "", original: "", encoding: "utf-8", lineEnding: "\n", build: "",
+      expanded: new Set([""]), selectedDir: "", font: 14, scale: 1.2,
+      history: [], historyIndex: -1, pdf: null, stale: false, generation: 0 };
+    const imageTypes = /\.(png|jpe?g|gif|webp|svg|bmp|tiff?)$/i;
+    const showError = (error) => { status.textContent = error?.message || String(error); };
+    async function api(action, extra = {}) {
+      const response = await fetch(contextUrl("/api/latex"), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, root: state.root, ...extra }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "LaTeX operation failed");
+      return data;
+    }
+    const dirty = () => Boolean(state.path && source.value !== state.original);
+    function refreshTitle() {
+      selected.textContent = state.path ? state.path + (dirty() ? " *" : "") : "No file open";
+      for (const item of toolPanel.querySelectorAll("button")) {
+        if (["Save", "Close", "Refresh", "Open in IDE", "Previous", "Next", "Replace"].includes(item.textContent)) item.disabled = !state.path;
+        if (item.textContent === "Back") item.disabled = state.historyIndex <= 0;
+        if (item.textContent === "Forward") item.disabled = state.historyIndex + 1 >= state.history.length;
+        if (item.textContent === "New") item.disabled = !state.root;
+      }
+    }
+    async function save() {
+      if (!state.path || !dirty()) return true;
+      const text = source.value;
+      const result = await api("save", { path: state.path, revision: state.revision, text,
+        encoding: state.encoding, line_ending: state.lineEnding });
+      state.revision = result.revision;
+      state.original = text;
+      status.textContent = "Saved " + state.path;
+      refreshTitle();
+      return true;
+    }
+    async function canLeave() {
+      if (!dirty()) return true;
+      if (confirm("Save changes to " + state.path + "?")) { await save(); return true; }
+      return confirm("Discard the unsaved changes?");
+    }
+    async function openFile(path, remember = true, reload = false) {
+      if (path === state.path && !reload) return;
+      if (!reload && !await canLeave()) return;
+      const result = await api("read", { path });
+      state.path = path; state.revision = result.revision; state.original = result.text;
+      state.encoding = result.encoding; state.lineEnding = result.line_ending;
+      source.value = result.text; source.disabled = false; refreshTitle();
+      if (remember && state.history[state.historyIndex] !== path) {
+        state.history = state.history.slice(0, state.historyIndex + 1);
+        state.history.push(path); state.historyIndex = state.history.length - 1;
+      }
+      refreshTitle();
+      status.textContent = "Opened " + path;
+    }
+    function markStale() {
+      state.generation++;
+      if (state.build) { state.stale = true; buildStatus.textContent = "Preview may be out of date. Compile to update."; }
+    }
+    async function renderTree() {
+      tree.replaceChildren();
+      if (!state.root) return;
+      async function addDirectory(path, parent, depth) {
+        const result = await api("list", { path });
+        for (const entry of result.entries) {
+          const row = el("div", "", "latex-tree-row");
+          row.style.paddingLeft = (depth * 14) + "px";
+          const name = button((entry.directory ? (state.expanded.has(entry.path) ? "▾ " : "▸ ") : "") + entry.name, async () => {
+            if (entry.symlink) throw new Error("Symbolic links cannot be opened.");
+            if (entry.directory) {
+              state.selectedDir = entry.path;
+              if (state.expanded.has(entry.path)) state.expanded.delete(entry.path);
+              else state.expanded.add(entry.path);
+              await renderTree();
+            } else if (!imageTypes.test(entry.name)) await openFile(entry.path);
+          });
+          if (entry.path === state.selectedDir) name.classList.add("selected");
+          name.addEventListener("dblclick", async () => {
+            if (!entry.directory && imageTypes.test(entry.name)) {
+              try { await api("view-image", { path: entry.path }); status.textContent = "Opened on the service machine."; }
+              catch (error) { showError(error); }
+            }
+          });
+          row.append(name); parent.append(row);
+          if (entry.directory && !entry.symlink && state.expanded.has(entry.path)) {
+            await addDirectory(entry.path, parent, depth + 1);
+          }
+        }
+      }
+      await addDirectory("", tree, 0);
+    }
+    async function setProject(root) {
+      if (!await canLeave()) return;
+      const result = await api("open", { root });
+      state.root = result.root; state.path = ""; state.original = ""; state.revision = "";
+      state.expanded = new Set([""]); state.selectedDir = ""; state.build = "";
+      state.history = []; state.historyIndex = -1;
+      source.value = ""; source.disabled = true; pages.replaceChildren(); refreshTitle();
+      localStorage.setItem("electroboy.latex.project", state.root);
+      try {
+        const sizes = JSON.parse(localStorage.getItem("electroboy.latex.widths:" + state.root) || "null");
+        if (sizes && sizes.length === 2) {
+          treePane.style.width = Math.max(180, Number(sizes[0]) || 180) + "px";
+          editorPane.style.width = Math.max(180, Number(sizes[1]) || 180) + "px";
+        }
+      } catch (_error) { /* Invalid saved sizes use the default layout. */ }
+      main.replaceChildren();
+      for (const path of result.candidates) main.add(new Option(path, path));
+      const stored = localStorage.getItem("electroboy.latex.main:" + state.root);
+      if (stored && ![...main.options].some((item) => item.value === stored)) main.add(new Option(stored, stored));
+      if (stored && [...main.options].some((item) => item.value === stored)) main.value = stored;
+      if (result.candidates.length > 1 && !stored) main.selectedIndex = -1;
+      if (!main.value) {
+        if (result.candidates.length === 0) {
+          const choice = prompt("Enter the project-relative main .tex file:", "main.tex");
+          if (choice) main.add(new Option(choice, choice, true, true));
+        }
+      }
+      if (result.candidates.length > 1 && !stored) status.textContent = "Select the main file before compiling.";
+      else status.textContent = "Project: " + state.root;
+      await renderTree();
+      if (result.build_id) {
+        state.build = result.build_id; state.stale = result.stale;
+        await showPdf();
+        buildStatus.textContent = state.stale ? "Preview may be out of date. Compile to update." : "Showing the last successful build.";
+      } else { state.pdf = null; download.hidden = true; buildStatus.textContent = "No PDF compiled."; }
+    }
+    function targetPath(name) { return (state.selectedDir ? state.selectedDir + "/" : "") + name; }
+    async function create(directory) {
+      const name = prompt(directory ? "New directory name:" : "New file name:");
+      if (!name) return;
+      await api("create", { path: targetPath(name), directory }); markStale(); await renderTree();
+    }
+    const picker = input("Add images", "file");
+    picker.accept = "image/*"; picker.multiple = true; picker.hidden = true;
+    picker.addEventListener("change", async () => {
+      try {
+        for (const file of picker.files) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let binary = "";
+          for (let offset = 0; offset < bytes.length; offset += 8192) {
+            binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+          }
+          let name = file.name;
+          while (name) {
+            try { await api("import", { path: targetPath(name), data: btoa(binary) }); break; }
+            catch (error) {
+              if (!String(error.message).includes("File exists")) throw error;
+              name = prompt("A file with that name exists. Enter a different name or cancel:", name);
+            }
+          }
+        }
+        markStale(); await renderTree();
+      } catch (error) { showError(error); }
+      picker.value = "";
+    });
+    let projectPicker = null;
+    const selectionChannel = "latex-" + Math.random().toString(36).slice(2);
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin || event.source !== projectPicker ||
+          event.data?.type !== "electroboy-file-browser-select" ||
+          event.data?.selection_channel !== selectionChannel) return;
+      setProject(event.data.path).catch(showError);
+    });
+    treeBar.append(button("Open project", () => {
+      const params = new URLSearchParams({ mode: "project", path: state.root || ".", selection_channel: selectionChannel });
+      projectPicker = window.open("/file-browser?" + params, "electroboy-latex-browser", "popup=yes,width=980,height=720,resizable=yes");
+      if (!projectPicker) throw new Error("Project browser was blocked by the browser.");
+    }), button("New file", () => create(false)), button("New folder", () => create(true)),
+    button("Add images", () => picker.click()), picker,
+    button("Rename", async () => {
+      const path = prompt("Project-relative path to rename:", state.path || state.selectedDir);
+      if (!path) return;
+      if ((state.path === path || state.path.startsWith(path + "/")) && !await canLeave()) return;
+      const destination = prompt("New project-relative path:", path);
+      if (!destination || destination === path) return;
+      await api("rename", { path, destination });
+      if (state.path === path || state.path.startsWith(path + "/")) state.path = destination + state.path.slice(path.length);
+      if (main.value === path || main.value.startsWith(path + "/")) {
+        const renamed = destination + main.value.slice(path.length);
+        main.options[main.selectedIndex].value = main.options[main.selectedIndex].text = renamed;
+        localStorage.setItem("electroboy.latex.main:" + state.root, renamed);
+      }
+      if (state.selectedDir === path || state.selectedDir.startsWith(path + "/")) state.selectedDir = destination + state.selectedDir.slice(path.length);
+      state.expanded = new Set([...state.expanded].map((item) => item === path || item.startsWith(path + "/") ? destination + item.slice(path.length) : item));
+      refreshTitle(); markStale(); await renderTree();
+    }), button("Delete", async () => {
+      const path = prompt("Project-relative path to delete:", state.path || state.selectedDir);
+      if (!path || !confirm("Delete " + path + " and everything inside it?")) return;
+      if ((state.path === path || state.path.startsWith(path + "/")) && !await canLeave()) return;
+      await api("delete", { path });
+      if (state.path === path || state.path.startsWith(path + "/")) { state.path = ""; source.value = ""; source.disabled = true; refreshTitle(); }
+      if (main.value === path || main.value.startsWith(path + "/")) { main.remove(main.selectedIndex); main.selectedIndex = -1; localStorage.removeItem("electroboy.latex.main:" + state.root); }
+      if (state.selectedDir === path || state.selectedDir.startsWith(path + "/")) state.selectedDir = "";
+      markStale(); await renderTree();
+    }));
+    main.addEventListener("change", () => localStorage.setItem("electroboy.latex.main:" + state.root, main.value));
+    const tools = el("details", "", "latex-tools");
+    tools.append(el("summary", "Tools"));
+    const toolPanel = el("div", "", "latex-tools-panel");
+    const search = input("Find in file", "search");
+    const replace = input("Replace with");
+    const matchCase = input("Match case", "checkbox");
+    const matchLabel = el("label", " Match case"); matchLabel.prepend(matchCase);
+    const findStatus = el("span", "No search");
+    function find(direction = 1) {
+      const query = matchCase.checked ? search.value : search.value.toLocaleLowerCase();
+      const text = matchCase.checked ? source.value : source.value.toLocaleLowerCase();
+      if (!query) { findStatus.textContent = "No search"; return; }
+      let at = direction > 0 ? text.indexOf(query, source.selectionEnd) : text.lastIndexOf(query, source.selectionStart - 1);
+      if (at < 0) at = direction > 0 ? text.indexOf(query) : text.lastIndexOf(query);
+      findStatus.textContent = at < 0 ? "No matches" : (text.split(query).length - 1) + " matches";
+      if (at >= 0) { source.focus(); source.setSelectionRange(at, at + query.length); }
+    }
+    const fontLabel = el("span", "14 px");
+    function font(delta) { state.font = Math.max(8, Math.min(48, state.font + delta)); source.style.fontSize = state.font + "px"; fontLabel.textContent = state.font + " px"; localStorage.setItem("electroboy.latex.font", String(state.font)); }
+    toolPanel.append(el("strong", "Navigation"), button("Back", async () => {
+      if (state.historyIndex > 0) { const next = state.historyIndex - 1; await openFile(state.history[next], false); if (state.path === state.history[next]) state.historyIndex = next; refreshTitle(); }
+    }), button("Forward", async () => {
+      if (state.historyIndex + 1 < state.history.length) { const next = state.historyIndex + 1; await openFile(state.history[next], false); if (state.path === state.history[next]) state.historyIndex = next; refreshTitle(); }
+    }), el("div", "Find"), search, button("Previous", () => find(-1)), button("Next", () => find(1)), replace,
+    button("Replace", () => {
+      const selection = source.value.slice(source.selectionStart, source.selectionEnd);
+      const equals = matchCase.checked ? selection === search.value : selection.toLocaleLowerCase() === search.value.toLocaleLowerCase();
+      if (search.value && equals) { source.setRangeText(replace.value, source.selectionStart, source.selectionEnd, "end"); refreshTitle(); markStale(); find(1); }
+      else findStatus.textContent = "No editable match selected";
+    }),
+    matchLabel, findStatus, el("div", "Font size"), button("−", () => font(-1)), fontLabel, button("+", () => font(1)),
+    el("div", "File"), button("Open", () => treeBar.querySelector("button").click()),
+    button("New", () => create(false)), button("Save", save),
+    button("Close", async () => { if (await canLeave()) { state.path = ""; state.original = ""; source.value = ""; source.disabled = true; refreshTitle(); } }),
+    button("Refresh", async () => { if (state.path && await canLeave()) await openFile(state.path, false, true); }),
+    button("Open in IDE", async () => {
+      if (!state.path || !window.ElectroBoyIDE) return;
+      await window.ElectroBoyIDE.openLocation(contextUrl, { path: state.root + "/" + state.path }, {
+        openPane: () => {
+          const recipient = window.parent !== window ? window.parent : window.opener;
+          recipient?.postMessage({ type: "electroboy:pane-open-kind", kind: "ide" }, window.location.origin);
+        },
+      });
+    }));
+    tools.append(toolPanel);
+    search.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); find(event.shiftKey ? -1 : 1); } if (event.key === "Escape") { tools.open = false; source.focus(); } });
+    replace.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); [...toolPanel.querySelectorAll("button")].find((item) => item.textContent === "Replace")?.click(); }
+      if (event.key === "Escape") { event.preventDefault(); tools.open = false; source.focus(); }
+    });
+    source.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") { event.preventDefault(); tools.open = true; search.focus(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); save().catch(showError); }
+    });
+    source.addEventListener("input", () => { refreshTitle(); markStale(); });
+    function highlight(line) {
+      const lines = source.value.split("\n");
+      const index = Math.max(0, Math.min(lines.length - 1, line - 1));
+      const offset = lines.slice(0, index).reduce((sum, value) => sum + value.length + 1, 0);
+      source.focus(); source.setSelectionRange(offset, offset + lines[index].length);
+      const height = parseFloat(getComputedStyle(source).lineHeight) || state.font * 1.2;
+      source.scrollTop = Math.max(0, index * height - source.clientHeight / 2);
+    }
+    async function gotoDiagnostic(diagnostic) { await openFile(diagnostic.path); if (state.path === diagnostic.path) highlight(diagnostic.line); }
+    async function renderPdf() {
+      pages.replaceChildren();
+      if (!state.pdf) return;
+      for (let pageNumber = 1; pageNumber <= state.pdf.numPages; pageNumber++) {
+        const page = await state.pdf.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: state.scale });
+        const canvas = document.createElement("canvas");
+        canvas.width = viewport.width; canvas.height = viewport.height;
+        pages.append(canvas);
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        canvas.addEventListener("dblclick", async (event) => {
+          try {
+            if (state.stale && !confirm("The preview is stale; its source location may be outdated. Continue?")) return;
+            const rect = canvas.getBoundingClientRect();
+            const pdfPoint = viewport.convertToPdfPoint((event.clientX - rect.left) * viewport.width / rect.width, (event.clientY - rect.top) * viewport.height / rect.height);
+            const view = page.view;
+            const result = await api("inverse-search", { build_id: state.build, page: pageNumber, x: pdfPoint[0] - view[0], y: view[3] - pdfPoint[1] });
+            if (result.build_id !== state.build) return;
+            if (result.stale && !state.stale && !confirm("Project files changed after compilation; the source location may be outdated. Continue?")) return;
+            await gotoDiagnostic(result);
+          } catch (error) { showError(error); }
+        });
+      }
+    }
+    async function showPdf() {
+      const pdfjs = await import("/assets/service/js/modules/pdf.min.mjs");
+      pdfjs.GlobalWorkerOptions.workerSrc = "/assets/service/js/modules/pdf.worker.min.mjs";
+      const endpoint = contextUrl("/api/latex/pdf");
+      const url = endpoint + (endpoint.includes("?") ? "&" : "?") + new URLSearchParams({ root: state.root, build_id: state.build });
+      state.pdf = await pdfjs.getDocument(url).promise;
+      download.href = url; download.hidden = false; await renderPdf();
+    }
+    const compile = button("Compile", async () => {
+      await save();
+      if (dirty()) throw new Error("The file changed while saving; save again before compiling.");
+      if (!main.value) throw new Error("Choose a main .tex file.");
+      const buildGeneration = state.generation;
+      const buildProject = state.root;
+      compile.disabled = true; buildStatus.textContent = "Compiling…"; diagnosticList.replaceChildren();
+      try {
+        const result = await api("compile", { main: main.value });
+        if (state.root !== buildProject) return;
+        log.textContent = result.log || "";
+        for (const diagnostic of result.diagnostics || []) diagnosticList.append(button(diagnostic.path + ":" + diagnostic.line + " " + diagnostic.message, () => gotoDiagnostic(diagnostic)));
+        if (!result.ok) {
+          buildStatus.textContent = "Compilation failed. See diagnostics and build log.";
+          if (result.diagnostics?.length) await gotoDiagnostic(result.diagnostics[0]);
+          return;
+        }
+        state.build = result.build_id; state.stale = result.stale || state.generation !== buildGeneration;
+        await showPdf();
+        buildStatus.textContent = state.stale ? "Compilation succeeded; source changed during the build." : "Compilation succeeded.";
+      } finally { compile.disabled = false; }
+    });
+    const download = el("a", "Download PDF"); download.hidden = true; download.download = "document.pdf";
+    editorBar.append(tools, selected, button("Save", save), main,
+      button("Select main", () => {
+        const path = prompt("Project-relative main .tex file:", main.value || "main.tex");
+        if (!path) return;
+        const existing = [...main.options].find((item) => item.value === path);
+        if (!existing) main.add(new Option(path, path));
+        main.value = path;
+        localStorage.setItem("electroboy.latex.main:" + state.root, path);
+      }), compile);
+    function navigatePage() {
+      const number = Math.max(1, Math.min(state.pdf?.numPages || 1, Number(pageNumberInput.value) || 1));
+      pageNumberInput.value = String(number);
+      pages.querySelectorAll("canvas")[number - 1]?.scrollIntoView({ block: "start" });
+    }
+    pageNumberInput.addEventListener("change", navigatePage);
+    previewBar.append(button("Previous page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
+      pageNumberInput, button("Next page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
+      button("−", async () => { state.scale = Math.max(.5, state.scale - .2); await renderPdf(); }), button("+", async () => { state.scale = Math.min(3, state.scale + .2); await renderPdf(); }), download);
+    treePane.append(treeBar, tree); editorPane.append(editorBar, source, status, diagnosticList, log);
+    function divider(pane, label) {
+      const bar = el("div", "", "latex-divider");
+      bar.tabIndex = 0; bar.setAttribute("role", "separator");
+      bar.setAttribute("aria-orientation", "vertical"); bar.setAttribute("aria-label", label);
+      const setWidth = (width) => {
+        pane.style.width = Math.max(180, width) + "px";
+        if (state.root) localStorage.setItem("electroboy.latex.widths:" + state.root,
+          JSON.stringify([treePane.getBoundingClientRect().width, editorPane.getBoundingClientRect().width]));
+      };
+      bar.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault(); setWidth(pane.getBoundingClientRect().width + (event.key === "ArrowLeft" ? -10 : 10));
+        }
+      });
+      bar.addEventListener("pointerdown", (event) => {
+        const start = event.clientX, width = pane.getBoundingClientRect().width;
+        bar.setPointerCapture(event.pointerId);
+        const move = (next) => setWidth(width + next.clientX - start);
+        const done = () => { bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", done); bar.removeEventListener("pointercancel", done); };
+        bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", done); bar.addEventListener("pointercancel", done);
+      });
+      return bar;
+    }
+    previewPane.append(previewBar, buildStatus, pages);
+    workspace.append(treePane, divider(treePane, "Resize project tree"), editorPane,
+      divider(editorPane, "Resize editor"), previewPane);
+    host.replaceChildren(workspace); source.disabled = true; refreshTitle();
+    state.font = Number(localStorage.getItem("electroboy.latex.font")) || 14; font(0);
+    const previousProject = localStorage.getItem("electroboy.latex.project");
+    if (previousProject) setProject(previousProject).catch(showError);
+    window.addEventListener("beforeunload", (event) => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
+    return { dispose() { workspace.remove(); } };
+  }
+  window.ElectroBoyLatexPane = { mount };
+  window.ElectroBoyFrontend.registerModule({ id: "latex", label: "LaTeX", panes: [{ id: "latex", label: "LaTeX", instance: true, restorable: true }], actions: {} });
+})();

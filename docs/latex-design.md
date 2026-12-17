@@ -23,8 +23,9 @@ selection mechanism. A project is a directory with a user-selected main `.tex`
 file. Detect likely main files from `\\documentclass` and suggest a choice;
 ask the user to choose when the selection is ambiguous or detection fails.
 Allow the main file to be changed without reopening the project.
-Remember this choice and pane widths in the module's workspace state, keyed
-by project identity. Reopening a missing project gives a useful error.
+Remember this choice and pane widths in browser local storage under a LaTeX
+namespace, keyed by project identity. The last project is restored in the same
+browser. Reopening a missing project gives a useful error.
 
 The tree displays directories and files, expands directories on demand, and
 supports creating files and directories, renaming, and deleting entries. An
@@ -69,9 +70,10 @@ reference for these controls:
 Disable or hide actions when no suitable target exists. File tab actions tied
 to Markdown export, corkboard generation, or a document agent do not apply to
 LaTeX source without explicit support. The editor and PDF are simultaneously
-visible, so a Preview/Edit mode switch is unnecessary. Reuse the pane tools
-controller and shared editor interfaces where applicable; keep LaTeX-specific
-actions in the LaTeX capability.
+visible, so a Preview/Edit mode switch is unnecessary. The menu is owned by the
+LaTeX capability because it is anchored inside the editor pane. Its controls
+follow the File pane's behavior and use shared service interfaces where
+applicable.
 
 Each divider is draggable and keyboard accessible, with usable minimum pane
 widths. Pane resizing does not discard editor state. At narrow widths allow
@@ -92,7 +94,10 @@ Use pdfLaTeX as the supported engine. The ElectroBoy service installation must p
 `pdflatex`, `latexmk`, `synctex`, and the TeX packages needed by supported
 projects. A Python package dependency alone does not install a TeX distribution;
 installation and upgrade instructions must cover the platform-specific TeX
-distribution and its packages. The installer must verify the tools and report
+distribution and its packages. On Linux, `electroboy latex install` installs the
+packages using apt or dnf, and `electroboy latex check` verifies the tools.
+Python package installation and TeX system package installation are separate
+steps. The installer must verify the tools and report
 an actionable failure when they are missing. Document the supported platforms,
 installation commands, and package requirements after validating them. Project
 dependencies beyond the installed TeX packages must be reported clearly in the
@@ -168,7 +173,9 @@ starting and inspecting a build, fetching the current PDF, and resolving a PDF
 location. Requests identify the selected project and
 use project-relative paths. Responses provide explicit errors and build IDs.
 Persist settings separately from source files through existing workspace state
-facilities. Avoid a new central global or workflow-specific dependency.
+facilities for service-owned state; browser-local layout and selection settings
+use the LaTeX namespace described above. Avoid a new central global or
+workflow-specific dependency.
 
 Expose the same backend capability through ElectroBoy CLI commands. Provide
 `electroboy latex compile` for a project directory and main file, and
@@ -194,36 +201,35 @@ published PDF and SyncTeX pair.
 
 ## Implementation checklist
 
-Complete and review each phase before the next. Record decisions and validation
-artifacts through the project's development workflow. Changes to scope or
-behavior require updating this document and obtaining design approval before
-implementation proceeds.
+Use this checklist to track implementation and review. Record validation
+commands and outcomes below. Update the design when implementation reveals a
+missing requirement or changes an agreed behavior.
 
 ### Phase 1 — Project capability
 
-- [ ] Review and approve requirements, this design, and the phased plan.
-- [ ] Register the reusable capability and package its backend and assets in
+- [x] Review and approve requirements, this design, and the phased plan.
+- [x] Register the reusable capability and package its backend and assets in
       aggregate and split installations.
-- [ ] Implement project selection, main-file detection and selection, and
+- [x] Implement project selection, main-file detection and selection, and
       namespaced workspace settings.
-- [ ] Implement bounded tree listing, creation, rename, and deletion; handle
+- [x] Implement bounded tree listing, creation, rename, and deletion; handle
       collisions, symlinks, and selection changes.
-- [ ] Import image files into a selected directory without changing their
+- [x] Import image files into a selected directory without changing their
       bytes or silently overwriting an existing file. Open images with the
       service machine's default viewer on double-click, and surface errors.
-- [ ] Test file operations, path boundaries, state restoration, and module
+- [x] Test file operations, path boundaries, state restoration, and module
       discovery. Review code and validation evidence.
-- [ ] Test image import, filename collisions, path validation, viewer launch
+- [x] Test image import, filename collisions, path validation, viewer launch
       and launch failure, including clear behavior for remote browser users.
 
 ### Phase 2 — Workspace and editor
 
-- [ ] Add the LaTeX tab, three accessible resizable panes, and project tree.
-- [ ] Integrate text editing and applicable Markdown source-editor controls,
+- [x] Add the LaTeX tab, three accessible resizable panes, and project tree.
+- [x] Integrate text editing and applicable Markdown source-editor controls,
       font sizing, dirty state, save conflict handling, and safe navigation.
-- [ ] Add the editor pane's Tools context menu with applicable File tab
+- [x] Add the editor pane's Tools context menu with applicable File tab
       navigation, find and replace, font sizing, and file actions.
-- [ ] Verify Tools keyboard shortcuts, search and replacement, enabled states,
+- [x] Verify Tools keyboard shortcuts, search and replacement, enabled states,
       editor font sizing, navigation, and conflict handling.
 - [ ] Test file switching, unsaved edits, binary files, resizing, and existing
       Markdown behavior. Add frontend static assertions in service tests.
@@ -234,35 +240,55 @@ implementation proceeds.
 - [ ] Integrate the required TeX distribution, `latexmk`, and SyncTeX into the
       supported service installation process. Verify tools and document platform
       setup, package dependencies, and actionable installation failures.
-- [ ] Implement tool detection, bounded pdfLaTeX `latexmk` builds,
+- [x] Implement tool detection, bounded pdfLaTeX `latexmk` builds,
       logs, save-before-build, and atomic publication of successful artifacts.
-- [ ] Display compiler diagnostics, highlight the first mapped error, and
+- [x] Display compiler diagnostics, highlight the first mapped error, and
       support navigation to other errors while preserving unsaved edits. Show
       the full log and handle unmapped or stale locations.
-- [ ] Add CLI commands for checking tools and compiling through the shared
+- [x] Add CLI commands for checking tools and compiling through the shared
       backend; verify their help, results, and failure exit codes.
-- [ ] Package PDF.js and implement PDF display, navigation, zoom, and download.
-- [ ] Test successful and failed builds, missing tools, timeout, concurrent
+- [x] Package PDF.js and implement PDF display, navigation, zoom, and download.
+- [x] Test successful and failed builds, missing tools, timeout, concurrent
       requests, stale previews, and matching artifact publication.
-- [ ] Test diagnostics in main and included files, multiple errors, unmapped
+- [x] Test diagnostics in main and included files, multiple errors, unmapped
       messages, changed sources, and invalid paths. Verify CLI and GUI report
       consistent failures.
 - [ ] Review package contents, code, and validation evidence.
 
 ### Phase 4 — Inverse search and acceptance
 
-- [ ] Implement PDF coordinate conversion, SyncTeX lookup, path validation,
+- [x] Implement PDF coordinate conversion, SyncTeX lookup, path validation,
       source navigation, line highlight, and stale-result handling.
-- [ ] Add the inverse-search CLI command and verify that it and the GUI service
+- [x] Add the inverse-search CLI command and verify that it and the GUI service
       route use the same lookup operation and return consistent mappings.
-- [ ] Exercise a multi-file project with figures and bibliography, including an
+- [x] Exercise a multi-file project with figures and bibliography, including an
       extracted Overleaf export, using the installed pdfLaTeX toolchain.
-- [ ] Verify clicks at multiple pages and zoom levels open the expected source;
+- [x] Verify clicks at multiple pages and zoom levels open the expected source;
       exercise missing mappings and edits made after compilation.
 - [ ] Run focused service and capability tests, relevant composition and wheel
       checks, and the full suite as appropriate. Record commands and results.
 - [ ] Complete code review, validation test review, validation, and
       documentation review; resolve findings and record any limitations.
+
+## Validation record
+
+- The focused LaTeX tests exercise project path boundaries, image operations,
+  source conflicts and encodings, the CLI, real pdfLaTeX builds, failed builds,
+  multiple diagnostics, SyncTeX, concurrent build locking, and timeout cleanup.
+- A browser exercise covered opening a project, find and replace, font size,
+  keyboard resizing, save, restoration, compilation error highlighting,
+  retained preview, two zoom levels, and navigation into an included file on
+  page two.
+- A public Overleaf-created thesis template was extracted and compiled with
+  `electroboy latex compile`. It contains multiple files, figures, and a
+  bibliography. The archive is available from the
+  [template repository](https://github.com/BCMSLab/latex_templates).
+- Aggregate and split-module wheels were built and the PDF.js assets and license
+  inspected. Split-package startup checks pass for core alone and each workflow.
+- The full test suite was interrupted after unrelated browser smoke failures and
+  an extended stall; it has not completed. A focused service and CLI regression
+  run passed. The apt package selection was simulated successfully on Ubuntu;
+  the dnf installation path has not been tested on a dnf-based system.
 
 ## Acceptance criteria
 

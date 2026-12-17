@@ -1957,6 +1957,7 @@
     paneKinds: [
       "agent",
       "artifact",
+      "latex",
       "corkboard",
       {
         kind: "agenda",

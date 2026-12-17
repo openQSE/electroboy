@@ -3468,6 +3468,7 @@ def _handler_for(
                 "corkboard",
                 "code-learner",
                 "ide",
+                "latex",
                 "mind-map",
                 "progress",
                 "scratch",

@@ -61,7 +61,7 @@ def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
         with tempfile.TemporaryDirectory(prefix="build-", dir=build_root) as directory:
             signature = project_signature(project)
             command = ["latexmk", "-norc", "-pdf", "-interaction=nonstopmode",
-                       "-file-line-error", "-halt-on-error", "-synctex=1",
+                       "-file-line-error", "-synctex=1",
                        "-pdflatex=pdflatex -no-shell-escape %O %S",
                        f"-outdir={directory}", str(source)]
             process = subprocess.Popen(command, cwd=project.root, text=True,
