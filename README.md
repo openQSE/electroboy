@@ -37,15 +37,18 @@ electroboy --help
 ```
 
 The LaTeX workspace runs pdfLaTeX on the machine hosting the ElectroBoy
-service. On Linux systems using apt, install its TeX Live dependencies
-with `electroboy latex install` and verify them with `electroboy latex check`.
-The installation command uses the system package manager and may request
-administrator authentication. It installs `latexmk`, pdfLaTeX, SyncTeX, and
-common LaTeX and bibliography packages. A project may need additional TeX
-packages. Python package installation alone does not install these system tools.
-On other systems, install TeX Live and `latexmk` separately and run the check
-command on the service machine. LaTeX workspace validation currently covers
-Linux; other platforms have not been validated.
+service. If its tools are missing, the pane offers an installation button.
+On supported Linux systems this downloads a verified TeX distribution and
+packages into the service state directory without administrator access. The
+installation can take several minutes and around 1 GB of disk space. Individual
+projects may require additional packages. The managed installation needs Perl
+on the service machine. Other platforms require a preinstalled toolchain;
+LaTeX workspace validation currently covers Linux.
+
+`electroboy latex check` reports tool availability. To use a managed runtime
+created by the service, pass `--state-root` after `latex`, or set
+`ELECTROBOY_SERVICE_STATE_ROOT` to the service's state directory. The optional
+`electroboy latex install` command can also install system packages using apt.
 
 Open an extracted project directory in the LaTeX pane, select its main `.tex`
 file, and use Compile to display its PDF. The CLI also supports

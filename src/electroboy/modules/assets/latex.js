@@ -32,6 +32,19 @@
     source.spellcheck = false;
     source.setAttribute("aria-label", "LaTeX source editor");
     const status = el("div", "Open a project to begin.", "latex-status");
+    const dependencyStatus = el("div", "Checking LaTeX tools…", "latex-status");
+    const installTools = button("Install LaTeX tools", async () => {
+      installTools.disabled = true;
+      dependencyStatus.textContent = "Installing the service's LaTeX tools. This may take a few minutes…";
+      try {
+        await api("install");
+        await checkDependencies();
+      } catch (error) {
+        dependencyStatus.textContent = "Installation failed: " + (error.message || String(error));
+        installTools.disabled = false;
+      }
+    });
+    installTools.hidden = true;
     const buildStatus = el("div", "No PDF compiled.", "latex-status");
     const log = el("pre", "", "latex-log");
     const diagnosticList = el("div");
@@ -54,6 +67,15 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "LaTeX operation failed");
       return data;
+    }
+    async function checkDependencies() {
+      const result = await api("check");
+      const missing = Object.entries(result.tools).filter(([, value]) => !value).map(([name]) => name);
+      installTools.hidden = missing.length === 0;
+      installTools.disabled = false;
+      dependencyStatus.textContent = missing.length
+        ? "Missing service tools: " + missing.join(", ") + ". Installation downloads TeX and packages to the service machine and may take several minutes and about 1 GB of disk space."
+        : "";
     }
     const dirty = () => Boolean(state.path && source.value !== state.original);
     function refreshTitle() {
@@ -374,7 +396,7 @@
     previewBar.append(button("Previous page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
       pageNumberInput, button("Next page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
       button("−", async () => { state.scale = Math.max(.5, state.scale - .2); await renderPdf(); }), button("+", async () => { state.scale = Math.min(3, state.scale + .2); await renderPdf(); }), download);
-    treePane.append(treeBar, tree); editorPane.append(editorBar, source, status, diagnosticList, log);
+    treePane.append(treeBar, dependencyStatus, installTools, tree); editorPane.append(editorBar, source, status, diagnosticList, log);
     function divider(pane, label) {
       const bar = el("div", "", "latex-divider");
       bar.tabIndex = 0; bar.setAttribute("role", "separator");
@@ -403,6 +425,7 @@
       divider(editorPane, "Resize editor"), previewPane);
     host.replaceChildren(workspace); source.disabled = true; refreshTitle();
     state.font = Number(localStorage.getItem("electroboy.latex.font")) || 14; font(0);
+    checkDependencies().catch((error) => { dependencyStatus.textContent = "Tool check failed: " + (error.message || String(error)); });
     const previousProject = localStorage.getItem("electroboy.latex.project");
     if (previousProject) setProject(previousProject).catch(showError);
     window.addEventListener("beforeunload", (event) => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });

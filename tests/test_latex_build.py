@@ -13,7 +13,7 @@ from electroboy.modules.latex_project import LatexProject
 
 
 pytestmark = pytest.mark.skipif(
-    not all(shutil.which(tool) for tool in ("latexmk", "pdflatex", "synctex")),
+    not all(shutil.which(tool) for tool in ("latexmk", "pdflatex", "synctex", "biber")),
     reason="LaTeX toolchain is unavailable",
 )
 

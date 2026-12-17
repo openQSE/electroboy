@@ -11,6 +11,7 @@ import sys
 from typing import Sequence
 
 from .latex_build import check_tools, compile_project, inverse_search
+from .latex_runtime import managed_bin
 
 
 class LatexCommands:
@@ -21,6 +22,7 @@ class LatexCommands:
         parser = argparse.ArgumentParser(prog="electroboy")
         parser.add_argument("--root", help=argparse.SUPPRESS)
         latex = parser.add_subparsers(dest="command", required=True).add_parser("latex")
+        latex.add_argument("--state-root", help="service state directory for managed tools")
         actions = latex.add_subparsers(dest="action", required=True)
         actions.add_parser("check", help="Check the service-side LaTeX toolchain")
         actions.add_parser("install", help="Install the service-side TeX packages")
@@ -37,6 +39,8 @@ class LatexCommands:
 
     def run(self, argv: Sequence[str] | None = None) -> int:
         args = self.build_parser().parse_args(argv)
+        state_root = args.state_root or os.environ.get("ELECTROBOY_SERVICE_STATE_ROOT") or os.environ.get("ELECTROBOY_SERVICE_ROOT") or os.getcwd()
+        tool_dir = managed_bin(state_root)
         try:
             if args.action == "install":
                 if shutil.which("apt-get"):
@@ -56,14 +60,15 @@ class LatexCommands:
                 print("LaTeX toolchain installed and verified.")
                 return 0
             if args.action == "check":
-                result = check_tools()
+                result = check_tools(tool_dir)
                 print(json.dumps(result, indent=2))
                 return 0 if all(result.values()) else 1
             if args.action == "compile":
-                result = compile_project(args.project, args.main)
+                result = compile_project(args.project, args.main, tool_dir=tool_dir)
                 print(json.dumps(result, indent=2))
                 return 0 if result["ok"] else 1
-            result = inverse_search(args.project, args.build_id, args.page, args.x, args.y)
+            result = inverse_search(args.project, args.build_id, args.page, args.x, args.y,
+                                    tool_dir=tool_dir)
             print(json.dumps(result, indent=2))
             return 0
         except (OSError, ValueError, RuntimeError) as error:

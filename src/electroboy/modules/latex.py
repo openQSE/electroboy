@@ -19,14 +19,23 @@ from .common import conflict, route
 from .latex_build import (check_tools, compile_project, current_pdf,
                           inverse_search, project_signature)
 from .latex_project import LatexProject
+from .latex_runtime import install_runtime, managed_bin
 
 
 def _action(request: RouteRequest) -> ServiceResponse:
     try:
         body = request.body()
         action = str(body.get("action") or "")
+        tool_dir = managed_bin(request.config.state_root)
         if action == "check":
-            return JsonResponse({"tools": check_tools()})
+            return JsonResponse({"tools": check_tools(tool_dir)})
+        if action == "install":
+            available = check_tools(tool_dir)
+            if all(available.values()):
+                return JsonResponse({"status": "installed", "tools": available})
+            result = install_runtime(request.config.state_root)
+            result["tools"] = check_tools(tool_dir)
+            return JsonResponse(result)
         project = LatexProject(str(body.get("root") or ""))
         path = str(body.get("path") or "")
         if action == "open":
@@ -124,11 +133,11 @@ def _action(request: RouteRequest) -> ServiceResponse:
                         raise RuntimeError(error.decode(errors="replace").strip() or "image viewer failed")
             result = {"ok": True}
         elif action == "compile":
-            result = compile_project(project.root, str(body.get("main") or ""))
+            result = compile_project(project.root, str(body.get("main") or ""), tool_dir=tool_dir)
         elif action == "inverse-search":
             result = inverse_search(project.root, str(body.get("build_id") or ""),
                                     int(body.get("page") or 0), float(body.get("x") or 0),
-                                    float(body.get("y") or 0))
+                                    float(body.get("y") or 0), tool_dir=tool_dir)
         else:
             raise ValueError("unknown LaTeX operation")
         return JsonResponse(result)

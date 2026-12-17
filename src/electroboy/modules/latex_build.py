@@ -21,7 +21,7 @@ except ImportError:  # Windows uses byte-range file locking.
 from .latex_project import LatexProject
 
 BUILD_DIRECTORY = ".electroboy-latex-build"
-TOOLS = ("pdflatex", "latexmk", "synctex")
+TOOLS = ("pdflatex", "latexmk", "synctex", "biber")
 
 
 def project_signature(project: LatexProject) -> str:
@@ -42,16 +42,21 @@ def project_signature(project: LatexProject) -> str:
     return digest.hexdigest()
 
 
-def check_tools() -> dict[str, str | None]:
-    return {name: shutil.which(name) for name in TOOLS}
+def check_tools(tool_dir: str | Path | None = None) -> dict[str, str | None]:
+    search_path = os.environ.get("PATH", "")
+    if tool_dir is not None:
+        search_path = str(tool_dir) + os.pathsep + search_path
+    return {name: shutil.which(name, path=search_path) for name in TOOLS}
 
 
-def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
+def compile_project(root: str | Path, main: str, timeout: int = 120,
+                    tool_dir: str | Path | None = None) -> dict:
     project = LatexProject(root)
     source = project.path(main)
     if source.suffix.lower() != ".tex" or not source.is_file():
         raise ValueError("main file must be an existing .tex file")
-    missing = [name for name, path in check_tools().items() if not path]
+    tools = check_tools(tool_dir)
+    missing = [name for name, path in tools.items() if not path]
     if missing:
         raise RuntimeError("missing LaTeX tools: " + ", ".join(missing))
     build_root = project.path(BUILD_DIRECTORY)
@@ -70,11 +75,14 @@ def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
             raise RuntimeError("a build is already running for this project") from error
         with tempfile.TemporaryDirectory(prefix="build-", dir=build_root) as directory:
             signature = project_signature(project)
-            command = ["latexmk", "-norc", "-pdf", "-interaction=nonstopmode",
+            command = [tools["latexmk"], "-norc", "-pdf", "-interaction=nonstopmode",
                        "-file-line-error", "-synctex=1",
                        "-pdflatex=pdflatex -no-shell-escape %O %S",
                        f"-outdir={directory}", str(source)]
-            process = subprocess.Popen(command, cwd=project.root, text=True,
+            env = os.environ.copy()
+            if tool_dir is not None:
+                env["PATH"] = str(tool_dir) + os.pathsep + env.get("PATH", "")
+            process = subprocess.Popen(command, cwd=project.root, text=True, env=env,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                        start_new_session=os.name != "nt")
             try:
@@ -146,14 +154,17 @@ def current_pdf(root: str | Path) -> tuple[str, Path]:
 
 
 def inverse_search(root: str | Path, build_id: str, page: int,
-                   x: float, y: float) -> dict:
+                   x: float, y: float, tool_dir: str | Path | None = None) -> dict:
     project = LatexProject(root)
     current_id, pdf = current_pdf(root)
     if current_id != build_id:
         raise ValueError("preview has changed; retry with the current build")
     if page < 1 or x < 0 or y < 0:
         raise ValueError("invalid PDF position")
-    result = subprocess.run(["synctex", "edit", "-o", f"{page}:{x}:{y}:{pdf}"],
+    synctex = check_tools(tool_dir)["synctex"]
+    if not synctex:
+        raise RuntimeError("missing LaTeX tool: synctex")
+    result = subprocess.run([synctex, "edit", "-o", f"{page}:{x}:{y}:{pdf}"],
                             cwd=project.root, text=True, capture_output=True,
                             timeout=15, check=False)
     source = re.search(r"^Input:(.+)$", result.stdout, re.MULTILINE)

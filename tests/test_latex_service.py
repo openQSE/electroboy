@@ -9,7 +9,7 @@ from electroboy.modules.latex import _action
 
 def call(root, action, **values):
     payload = {"root": str(root), "action": action, **values}
-    return _action(SimpleNamespace(body=lambda: payload))
+    return _action(SimpleNamespace(body=lambda: payload, config=SimpleNamespace(state_root=root)))
 
 
 def test_source_revision_and_image_import(tmp_path):
@@ -64,3 +64,20 @@ def test_binary_content_is_not_opened_as_text(tmp_path):
     result = call(tmp_path, "read", path="figure.pdf")
     assert result.status == 409
     assert "binary" in result.payload["error"]
+
+
+def test_gui_install_and_check_use_service_state_directory(tmp_path):
+    with patch("electroboy.modules.latex.install_runtime", return_value={"status": "installed"}) as install, \
+         patch("electroboy.modules.latex.check_tools", side_effect=[{"pdflatex": None}, {"pdflatex": "/managed/pdflatex"}]) as check:
+        result = call(tmp_path, "install")
+    install.assert_called_once_with(tmp_path)
+    assert str(check.call_args.args[0]).startswith(str(tmp_path / "latex" / "tinytex"))
+    assert result.payload["tools"]["pdflatex"] == "/managed/pdflatex"
+
+
+def test_gui_install_reports_failure(tmp_path):
+    with patch("electroboy.modules.latex.check_tools", return_value={"pdflatex": None}), \
+         patch("electroboy.modules.latex.install_runtime", side_effect=RuntimeError("download failed")):
+        result = call(tmp_path, "install")
+    assert result.status == 409
+    assert result.payload["error"] == "download failed"

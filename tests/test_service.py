@@ -142,6 +142,9 @@ class ServiceTests(unittest.TestCase):
         pane = read_service_text_asset("pane-window.html")
         self.assertIn('PANE_KIND === "latex"', pane)
         self.assertIn("ElectroBoyLatexPane.mount", pane)
+        latex_script = read_service_text_asset("js/modules/latex.js", modules)
+        self.assertIn("Install LaTeX tools", latex_script)
+        self.assertIn('api("install")', latex_script)
 
     def setUp(self) -> None:
         from uuid import uuid4

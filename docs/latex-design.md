@@ -91,13 +91,17 @@ files remain visible but are not opened in the text editor.
 ## Compilation and preview
 
 Use pdfLaTeX as the supported engine. The ElectroBoy service installation must provide
-`pdflatex`, `latexmk`, `synctex`, and the TeX packages needed by supported
+`pdflatex`, `latexmk`, `synctex`, `biber`, and the TeX packages needed by supported
 projects. A Python package dependency alone does not install a TeX distribution;
 installation and upgrade instructions must cover the platform-specific TeX
-distribution and its packages. On apt-based Linux, `electroboy latex install`
-installs the packages, and `electroboy latex check` verifies the tools.
-Python package installation and TeX system package installation are separate
-steps. The installer must verify the tools and report
+distribution and its packages. When the pane detects missing tools, it offers an
+install button. On supported Linux architectures, the service downloads and
+checksum-verifies a pinned TinyTeX runtime into its state directory, then
+installs SyncTeX, Biber, and common LaTeX packages there without administrator
+access. The pane reports failures and the download's time and storage cost.
+The service and CLI look up managed tools before system tools; the CLI accepts
+the service state root as configuration. The optional CLI installer can still
+install system packages with apt. The installer must verify the tools and report
 an actionable failure when they are missing. Document the supported platforms,
 installation commands, and package requirements after validating them. Project
 dependencies beyond the installed TeX packages must be reported clearly in the
@@ -242,9 +246,9 @@ missing requirement or changes an agreed behavior.
 
 ### Phase 3 — Build and PDF preview
 
-- [x] Integrate the required TeX distribution, `latexmk`, and SyncTeX into the
-      supported service installation process. Verify tools and document platform
-      setup, package dependencies, and actionable installation failures.
+- [x] Detect missing tools in the pane and install a verified private runtime
+      when the user selects the install button. Document supported platforms
+      and actionable installation failures.
 - [x] Implement tool detection, bounded pdfLaTeX `latexmk` builds,
       logs, save-before-build, and atomic publication of successful artifacts.
 - [x] Display compiler diagnostics, highlight the first mapped error, and
@@ -277,6 +281,14 @@ missing requirement or changes an agreed behavior.
 
 ## Validation record
 
+- The managed installer was exercised with the pinned Linux x86-64 archive and
+  its package downloads. The resulting runtime compiled a project and mapped a
+  PDF position back to source. The installed runtime used about 757 MiB.
+- A browser exercise verified that missing tools reveal the install button,
+  successful installation hides it, and installation errors leave retry enabled.
+- The service regression and LaTeX tests passed with 279 tests and two
+  subtests. Focused installer and LaTeX checks passed after the toolchain
+  detection was expanded to include Biber.
 - The focused LaTeX tests exercise project path boundaries, image operations,
   source conflicts and encodings, the CLI, real pdfLaTeX builds, failed builds,
   multiple diagnostics, SyncTeX, concurrent build locking, and timeout cleanup.
@@ -320,7 +332,7 @@ double-click on mapped PDF content opens and highlights the corresponding
 source line. Failures leave source and the last successful preview intact and
 show clear diagnostics; mapped compiler errors open and highlight their source
 lines. The feature is discoverable and its assets are
-present in both aggregate and split-package installations. The documented
-installation process supplies and verifies the pdfLaTeX toolchain on each
-supported service platform. CLI commands and the GUI use the same service-side
+present in both aggregate and split-package installations. On supported Linux
+service platforms, the pane installs and verifies the pdfLaTeX toolchain when
+needed. CLI commands and the GUI use the same service-side
 build and lookup capability; no TeX tools are required on the browser client.
