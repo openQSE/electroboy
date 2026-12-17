@@ -315,9 +315,33 @@
       iconButton("Add images", "image-plus", () => picker.click()), picker);
     treeHeader.append(projectName, treeBar);
     main.addEventListener("change", () => localStorage.setItem("electroboy.latex.main:" + state.root, main.value));
-    const tools = el("details", "", "latex-tools");
-    tools.append(el("summary", "Tools"));
-    const toolPanel = el("div", "", "latex-tools-panel");
+    const editorBody = el("div", "", "latex-editor-body");
+    const toolsToggle = el("button", "Tools", "pane-tools-toggle");
+    toolsToggle.type = "button";
+    toolsToggle.setAttribute("aria-label", "Open editor tools");
+    toolsToggle.setAttribute("aria-expanded", "false");
+    const toolsShelf = el("aside", "", "pane-tools-shelf");
+    toolsShelf.id = "latex-editor-tools-" + Math.random().toString(36).slice(2);
+    toolsShelf.setAttribute("aria-label", "Editor tools");
+    toolsToggle.setAttribute("aria-controls", toolsShelf.id);
+    const toolsResize = el("div", "", "pane-tools-resize-handle");
+    const toolsHeader = el("header", "", "pane-tools-header");
+    const toolsClose = el("button", "×");
+    toolsClose.type = "button";
+    toolsClose.setAttribute("aria-label", "Close editor tools");
+    toolsHeader.append(el("span", "File tools"), toolsClose);
+    const toolPanel = el("div", "", "pane-tools-content");
+    toolsShelf.append(toolsResize, toolsHeader, toolPanel);
+    const tools = window.ElectroBoyPaneTools.create({
+      host: editorBody, shelf: toolsShelf, content: toolPanel,
+      toggleButton: toolsToggle, closeButton: toolsClose, resizeHandle: toolsResize,
+      storageKey: "electroboy.paneTools.latex.editor", side: "right",
+    });
+    function toolButton(label, handler, options = {}) {
+      return window.ElectroBoyPaneTools.actionButton(label, () => {
+        Promise.resolve().then(handler).catch(showError);
+      }, options);
+    }
     const search = input("Find in file", "search");
     const replace = input("Replace with");
     const matchCase = input("Match case", "checkbox");
@@ -334,23 +358,36 @@
     }
     const fontLabel = el("span", "14 px");
     function font(delta) { state.font = Math.max(8, Math.min(48, state.font + delta)); source.style.fontSize = state.font + "px"; fontLabel.textContent = state.font + " px"; localStorage.setItem("electroboy.latex.font", String(state.font)); }
-    toolPanel.append(el("strong", "Navigation"), button("Back", async () => {
+    const navigation = tools.addSection("navigation", "Navigation");
+    const navigationRow = el("div", "", "pane-tool-navigation-row");
+    navigationRow.append(toolButton("Back", async () => {
       if (state.historyIndex > 0) { const next = state.historyIndex - 1; await openFile(state.history[next], false); if (state.path === state.history[next]) state.historyIndex = next; refreshTitle(); }
-    }), button("Forward", async () => {
+    }, { icon: "arrow-left", iconOnly: true, title: "Go back" }), toolButton("Forward", async () => {
       if (state.historyIndex + 1 < state.history.length) { const next = state.historyIndex + 1; await openFile(state.history[next], false); if (state.path === state.history[next]) state.historyIndex = next; refreshTitle(); }
-    }), el("div", "Find"), search, button("Previous", () => find(-1)), button("Next", () => find(1)), replace,
-    button("Replace", () => {
+    }, { icon: "arrow-right", iconOnly: true, title: "Go forward" }));
+    navigation.append(navigationRow);
+    const findSection = tools.addSection("find", "Find");
+    const findRow = el("div", "", "pane-tool-find-row");
+    findRow.append(search,
+      toolButton("Previous", () => find(-1), { icon: "arrow-up", iconOnly: true, title: "Previous match" }),
+      toolButton("Next", () => find(1), { icon: "arrow-down", iconOnly: true, title: "Next match" }));
+    const replaceButton = toolButton("Replace", () => {
       const selection = source.value.slice(source.selectionStart, source.selectionEnd);
       const equals = matchCase.checked ? selection === search.value : selection.toLocaleLowerCase() === search.value.toLocaleLowerCase();
       if (search.value && equals) { source.setRangeText(replace.value, source.selectionStart, source.selectionEnd, "end"); refreshTitle(); markStale(); find(1); }
       else findStatus.textContent = "No editable match selected";
-    }),
-    matchLabel, findStatus, el("div", "Font size"), button("−", () => font(-1)), fontLabel, button("+", () => font(1)),
-    el("div", "File"), button("Open", () => openProject.click()),
-    button("New", () => create(false)), button("Save", save),
-    button("Close", async () => { if (await canLeave()) { state.path = ""; state.original = ""; source.value = ""; source.disabled = true; refreshTitle(); } }),
-    button("Refresh", async () => { if (state.path && await canLeave()) await openFile(state.path, false, true); }),
-    button("Open in IDE", async () => {
+    }, { primary: true });
+    const findOptions = el("div", "", "pane-tool-find-options");
+    findOptions.append(matchLabel, findStatus);
+    findSection.append(findRow, replace, replaceButton, findOptions);
+    const view = tools.addSection("view", "View");
+    const fontRow = el("div", "", "pane-tool-zoom-row");
+    fontLabel.className = "pane-tool-zoom-level";
+    fontRow.append(toolButton("−", () => font(-1), { icon: "zoom-out", iconOnly: true, title: "Decrease font size" }),
+      fontLabel, toolButton("+", () => font(1), { icon: "zoom-in", iconOnly: true, title: "Increase font size" }));
+    view.append(fontRow);
+    const actions = tools.addSection("actions", "Actions");
+    actions.append(toolButton("Open in IDE", async () => {
       if (!state.path || !window.ElectroBoyIDE) return;
       await window.ElectroBoyIDE.openLocation(contextUrl, { path: state.root + "/" + state.path }, {
         openPane: () => {
@@ -359,14 +396,27 @@
         },
       });
     }));
-    tools.append(toolPanel);
-    search.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); find(event.shiftKey ? -1 : 1); } if (event.key === "Escape") { tools.open = false; source.focus(); } });
+    const fileMenu = el("details", "", "pane-tool-menu pane-tool-file-menu");
+    const fileSummary = el("summary", "", "pane-tool-menu-trigger");
+    const fileChevron = el("span", "", "pane-tool-menu-chevron");
+    fileChevron.setAttribute("aria-hidden", "true");
+    fileSummary.append(el("span", "File"), fileChevron);
+    fileMenu.append(fileSummary);
+    const fileActions = el("div", "", "pane-tool-menu-list");
+    fileActions.append(toolButton("Open", () => openProject.click(), { className: "pane-tool-menu-button" }),
+      toolButton("New", () => create(false), { className: "pane-tool-menu-button" }),
+      toolButton("Save", save, { className: "pane-tool-menu-button" }),
+      toolButton("Close", async () => { if (await canLeave()) { state.path = ""; state.original = ""; source.value = ""; source.disabled = true; refreshTitle(); } }, { className: "pane-tool-menu-button" }),
+      toolButton("Refresh", async () => { if (state.path && await canLeave()) await openFile(state.path, false, true); }, { className: "pane-tool-menu-button" }));
+    fileMenu.append(fileActions);
+    actions.append(fileMenu);
+    search.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); find(event.shiftKey ? -1 : 1); } if (event.key === "Escape") { tools.close(); source.focus(); } });
     replace.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") { event.preventDefault(); [...toolPanel.querySelectorAll("button")].find((item) => item.textContent === "Replace")?.click(); }
-      if (event.key === "Escape") { event.preventDefault(); tools.open = false; source.focus(); }
+      if (event.key === "Enter") { event.preventDefault(); replaceButton.click(); }
+      if (event.key === "Escape") { event.preventDefault(); tools.close(); source.focus(); }
     });
     source.addEventListener("keydown", (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") { event.preventDefault(); tools.open = true; search.focus(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") { event.preventDefault(); tools.open("find"); search.focus(); }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); save().catch(showError); }
     });
     source.addEventListener("input", () => { refreshTitle(); markStale(); });
@@ -434,7 +484,7 @@
       } finally { compile.disabled = false; }
     });
     const download = el("a", "Download PDF"); download.hidden = true; download.download = "document.pdf";
-    editorBar.append(tools, selected, button("Save", save), main,
+    editorBar.append(selected, button("Save", save), main,
       button("Select main", () => {
         const path = prompt("Project-relative main .tex file:", main.value || "main.tex");
         if (!path) return;
@@ -452,7 +502,8 @@
     previewBar.append(button("Previous page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
       pageNumberInput, button("Next page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
       button("−", async () => { state.scale = Math.max(.5, state.scale - .2); await renderPdf(); }), button("+", async () => { state.scale = Math.min(3, state.scale + .2); await renderPdf(); }), download);
-    treePane.append(treeHeader, dependencyStatus, installTools, tree); editorPane.append(editorBar, source, status, diagnosticList, log);
+    editorBody.append(source, toolsToggle, toolsShelf);
+    treePane.append(treeHeader, dependencyStatus, installTools, tree); editorPane.append(editorBar, editorBody, status, diagnosticList, log);
     function divider(pane, label) {
       const bar = el("div", "", "latex-divider");
       bar.tabIndex = 0; bar.setAttribute("role", "separator");

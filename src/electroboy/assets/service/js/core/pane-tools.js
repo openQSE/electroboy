@@ -262,7 +262,8 @@
 
     function handleKeydown(event) {
       if (
-        event.defaultPrevented
+        !enabled
+        || event.defaultPrevented
         || event.altKey
         || event.ctrlKey
         || event.metaKey

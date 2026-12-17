@@ -226,9 +226,10 @@ def browser_file_dom(page: str, root: Path) -> subprocess.CompletedProcess[str]:
 def test_latex_folder_chevron_expands_and_collapses(tmp_path: Path) -> None:
     asset = (Path(__file__).resolve().parents[1] /
              "src/electroboy/modules/assets/latex.js").read_text()
+    pane_tools = (Path(__file__).resolve().parents[1] /
+                  "src/electroboy/assets/service/js/core/pane-tools.js").read_text()
     page = """<!doctype html><html><body><div id="host"></div><script>
 window.ElectroBoyFrontend = {registerModule() {}};
-window.ElectroBoyPaneTools = {iconSvg() { return ''; }};
 window.open = (url) => {
   const channel = new URL(url, location.href).searchParams.get('selection_channel');
   setTimeout(() => window.dispatchEvent(new MessageEvent('message', {
@@ -242,14 +243,28 @@ window.fetch = async (_url, options) => {
   let payload = {};
   if (body.action === 'check') payload = {tools: {}};
   if (body.action === 'open') payload = {root:'/project', candidates:['main.tex']};
+  if (body.action === 'read') payload = {text:'Hello world', revision:'rev', encoding:'utf-8', line_ending:'\\n'};
   if (body.action === 'list') payload = {entries: body.path
     ? [{name:'intro.tex', path:'chapters/intro.tex', directory:false}]
-    : [{name:'chapters', path:'chapters', directory:true}]};
+    : [{name:'chapters', path:'chapters', directory:true},
+       {name:'main.tex', path:'main.tex', directory:false}]};
   return {ok:true, json:async () => payload};
 };
-</script><script>""" + asset + """</script><script>
+</script><script>""" + pane_tools + """</script><script>""" + asset + """</script><script>
 const pause = () => new Promise(resolve => setTimeout(resolve, 30));
 (async () => {
+  const outer = document.createElement('div');
+  const outerShelf = document.createElement('aside');
+  const outerContent = document.createElement('div');
+  const outerToggle = document.createElement('button');
+  const outerClose = document.createElement('button');
+  const outerResize = document.createElement('div');
+  outer.append(outerToggle, outerShelf);
+  outerShelf.append(outerResize, outerClose, outerContent);
+  document.body.append(outer);
+  window.ElectroBoyPaneTools.create({host:outer, shelf:outerShelf,
+    content:outerContent, toggleButton:outerToggle, closeButton:outerClose,
+    resizeHandle:outerResize});
   window.ElectroBoyLatexPane.mount({host:document.querySelector('#host'), contextUrl:p=>p});
   document.querySelector('.latex-open-project').click();
   await pause(); await pause();
@@ -265,6 +280,30 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
       document.querySelector('[aria-label="intro.tex"]')) throw Error('collapse failed');
   document.querySelector('[aria-label="chapters"]').click(); await pause(); await pause();
   if (!document.querySelector('[aria-label="intro.tex"]')) throw Error('folder name failed');
+  const tab = document.querySelector('.latex-editor-body .pane-tools-toggle');
+  const shelf = document.querySelector('.latex-editor-body .pane-tools-shelf');
+  if (!tab || !shelf || !shelf.hidden) throw Error('tools initial state');
+  tab.click(); await pause();
+  if (shelf.hidden || tab.getAttribute('aria-expanded') !== 'true' ||
+      !shelf.querySelector('[data-tool-section="find"]')) throw Error('tools open failed');
+  shelf.querySelector('[aria-label="Close editor tools"]').click();
+  if (!shelf.hidden) throw Error('tools close failed');
+  window.dispatchEvent(new KeyboardEvent('keydown', {key:'n', bubbles:true}));
+  if (shelf.hidden) throw Error('tools shortcut failed');
+  shelf.querySelector('[aria-label="Close editor tools"]').click();
+  document.querySelector('[aria-label="main.tex"]').click(); await pause(); await pause();
+  const source = document.querySelector('.latex-source');
+  source.dispatchEvent(new KeyboardEvent('keydown', {key:'f', ctrlKey:true, bubbles:true, cancelable:true}));
+  if (shelf.hidden || document.activeElement !== shelf.querySelector('input[type="search"]')) throw Error('find shortcut failed');
+  const search = shelf.querySelector('input[type="search"]');
+  search.value = 'Hello';
+  shelf.querySelector('[aria-label="Next match"]').click(); await pause();
+  if (source.value.slice(source.selectionStart, source.selectionEnd) !== 'Hello') throw Error('find failed');
+  shelf.querySelector('input[placeholder="Replace with"]').value = 'Greetings';
+  [...shelf.querySelectorAll('button')].find(button => button.textContent === 'Replace').click(); await pause();
+  if (source.value !== 'Greetings world') throw Error('replace failed');
+  shelf.querySelector('[aria-label="Increase font size"]').click(); await pause();
+  if (source.style.fontSize !== '15px') throw Error('font control failed');
   document.body.dataset.result = 'passed';
 })().catch(error => {document.body.dataset.result = error.message;});
 </script></body></html>"""

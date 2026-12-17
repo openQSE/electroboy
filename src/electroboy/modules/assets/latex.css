@@ -2,6 +2,9 @@
 .latex-pane { display:flex; flex-direction:column; min-width:180px; min-height:0; overflow:auto; border-right:1px solid #777; }
 .latex-tree { width:24%; flex:none; background:var(--theme-panel, #f8fbff); color:var(--theme-text, #1d3348); }
 .latex-editor-pane { width:38%; flex:none; }
+.latex-editor-body { position:relative; display:flex; flex:1; min-width:0; min-height:120px; overflow:hidden; }
+.latex-editor-body .pane-tools-toggle { top:8px; }
+.latex-editor-body .pane-tools-shelf { flex:none; min-width:0; max-width:min(520px, 70%); }
 .latex-divider { width:6px; flex:none; cursor:col-resize; background:transparent; }
 .latex-divider:focus, .latex-divider:hover { background:var(--theme-accent, #1c7ed6); }
 .latex-preview { flex:1; min-width:260px; }
@@ -36,12 +39,8 @@
 .latex-tree-row.expanded .latex-tree-disclosure::before { transform:rotate(45deg); }
 .latex-tree-disclosure:hover, .latex-tree-disclosure:focus-visible { border-color:color-mix(in srgb, var(--theme-accent, #66d9e8) 50%, transparent); background:color-mix(in srgb, var(--theme-panel, #fff) 25%, transparent); box-shadow:0 0 0 2px rgb(102 217 232 / 24%); opacity:1; outline:none; }
 .latex-tree-disclosure:active { box-shadow:inset 0 2px 4px rgb(15 31 48 / 38%); }
-.latex-source { flex:1; min-height:120px; resize:none; font-family:monospace; white-space:pre; tab-size:2; }
+.latex-source { flex:1; min-width:0; min-height:120px; resize:none; font-family:monospace; white-space:pre; tab-size:2; }
 .latex-status { padding:4px; white-space:pre-wrap; }
 .latex-log { max-height:160px; overflow:auto; white-space:pre-wrap; }
 .latex-pdf-pages { overflow:auto; flex:1; background:#555; text-align:center; }
 .latex-pdf-pages canvas { display:block; margin:12px auto; background:white; max-width:none; }
-.latex-tools { position:relative; }
-.latex-tools-panel { position:absolute; z-index:10; top:100%; left:0; min-width:260px; background:var(--theme-panel, #333); padding:8px; box-shadow:0 2px 8px #0008; }
-.latex-tools-panel label { display:block; margin:5px 0; }
-.latex-tools-panel input[type=search], .latex-tools-panel input[type=text] { width:100%; }

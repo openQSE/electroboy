@@ -51,9 +51,10 @@ status, and errors. Protect unsaved edits when switching files, reopening a
 project, renaming or deleting the open file, or navigating away. Detect
 external changes before saving and ask the user how to resolve a conflict.
 
-Attach a Tools context menu to the middle editor pane, using the existing pane
-tools presentation and keyboard interaction. The File tab provides the
-reference for these controls:
+Attach a vertical Tools tab to the middle editor pane. It opens the shared
+resizable pane-tools shelf beside the source editor, using the File pane's
+presentation and keyboard interaction. The File tab provides the reference for
+these controls:
 
 - **Navigation** provides back and forward through opened project files, with
   unavailable directions disabled and unsaved-change protection.
@@ -70,10 +71,9 @@ reference for these controls:
 Disable or hide actions when no suitable target exists. File tab actions tied
 to Markdown export, corkboard generation, or a document agent do not apply to
 LaTeX source without explicit support. The editor and PDF are simultaneously
-visible, so a Preview/Edit mode switch is unnecessary. The menu is owned by the
-LaTeX capability because it is anchored inside the editor pane. Its controls
-follow the File pane's behavior and use shared service interfaces where
-applicable.
+visible, so a Preview/Edit mode switch is unnecessary. The shelf is owned by the
+LaTeX capability and uses the shared pane-tools controller. Its controls follow
+the File pane's behavior and use shared service interfaces where applicable.
 
 Each divider is draggable and keyboard accessible, with usable minimum pane
 widths. Pane resizing does not discard editor state. At narrow widths allow
