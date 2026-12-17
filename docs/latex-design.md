@@ -270,9 +270,9 @@ missing requirement or changes an agreed behavior.
       extracted Overleaf export, using the installed pdfLaTeX toolchain.
 - [x] Verify clicks at multiple pages and zoom levels open the expected source;
       exercise missing mappings and edits made after compilation.
-- [ ] Run focused service and capability tests, relevant composition and wheel
+- [x] Run focused service and capability tests, relevant composition and wheel
       checks, and the full suite as appropriate. Record commands and results.
-- [ ] Complete code review, validation test review, validation, and
+- [x] Complete code review, validation test review, validation, and
       documentation review; resolve findings and record any limitations.
 
 ## Validation record
@@ -296,6 +296,19 @@ missing requirement or changes an agreed behavior.
   simulated successfully on Ubuntu.
   Rocky Linux's default repositories lacked several proposed dnf packages, so
   automatic tool installation is limited to apt-based Linux.
+- A broader run excluding the browser smoke file, the stalled IDE sandbox file,
+  and an unrelated nested Git worktree test passed with 787 tests, two skips,
+  and one deselection. The implementation and tests received a manual review;
+  the excluded checks remain open validation limitations.
+
+The broader run used the following command after activating the project:
+
+```bash
+env -u ELECTROBOY_PROJECT_ROOT -u AI_PIPELINE_PROJECT_ROOT PYTHONPATH=src \
+  python3 -m pytest -x -q --ignore=tests/test_browser_smoke.py \
+  --ignore=tests/test_ide_network_sandbox.py \
+  --deselect=tests/test_project_environment.py::ProjectEnvironmentTests::test_new_reuses_existing_git_worktree
+```
 
 ## Acceptance criteria
 

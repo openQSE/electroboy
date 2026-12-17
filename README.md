@@ -44,7 +44,8 @@ administrator authentication. It installs `latexmk`, pdfLaTeX, SyncTeX, and
 common LaTeX and bibliography packages. A project may need additional TeX
 packages. Python package installation alone does not install these system tools.
 On other systems, install TeX Live and `latexmk` separately and run the check
-command on the service machine.
+command on the service machine. LaTeX workspace validation currently covers
+Linux; other platforms have not been validated.
 
 Open an extracted project directory in the LaTeX pane, select its main `.tex`
 file, and use Compile to display its PDF. The CLI also supports

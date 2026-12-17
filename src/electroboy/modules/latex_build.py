@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import fcntl
 import hashlib
 from pathlib import Path
 import re
@@ -12,6 +11,12 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+
+try:
+    import fcntl
+except ImportError:  # Windows uses byte-range file locking.
+    fcntl = None
+    import msvcrt
 
 from .latex_project import LatexProject
 
@@ -52,11 +57,16 @@ def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
     build_root = project.path(BUILD_DIRECTORY)
     build_root.mkdir(exist_ok=True)
     lock = build_root / "build.lock"
-    descriptor = os.open(lock, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    if lock.is_symlink():
+        raise ValueError("build lock cannot be a symlink")
+    descriptor = os.open(lock, os.O_CREAT | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
+            if fcntl is not None:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+        except OSError as error:
             raise RuntimeError("a build is already running for this project") from error
         with tempfile.TemporaryDirectory(prefix="build-", dir=build_root) as directory:
             signature = project_signature(project)
@@ -66,12 +76,18 @@ def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
                        f"-outdir={directory}", str(source)]
             process = subprocess.Popen(command, cwd=project.root, text=True,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       start_new_session=True)
+                                       start_new_session=os.name != "nt")
             try:
                 log, _ = process.communicate(timeout=timeout)
                 success = process.returncode == 0
             except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
+                try:
+                    if os.name == "nt":
+                        process.kill()
+                    else:
+                        os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
                 log, _ = process.communicate()
                 log += "\nBuild timed out."
                 success = False

@@ -1,7 +1,6 @@
 """Integration tests for the shared LaTeX compiler and SyncTeX mapping."""
 
 import shutil
-import fcntl
 import subprocess
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -68,6 +67,7 @@ def test_extracted_multifile_source_project(tmp_path):
 
 
 def test_build_lock_rejects_concurrent_build(tmp_path):
+    fcntl = pytest.importorskip("fcntl")
     (tmp_path / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
     build_dir = tmp_path / ".electroboy-latex-build"
     build_dir.mkdir()
@@ -94,7 +94,15 @@ def test_multiple_errors_are_reported(tmp_path):
     assert {item["line"] for item in result["diagnostics"]} >= {3, 4}
 
 
+def test_compile_main_with_spaces(tmp_path):
+    source = tmp_path / "main file.tex"
+    source.write_text("\\documentclass{article}\n\\begin{document}Hello\\end{document}\n")
+    result = compile_project(tmp_path, source.name)
+    assert result["ok"], result["log"]
+
+
 def test_timeout_kills_build_process_group_and_releases_lock(tmp_path):
+    fcntl = pytest.importorskip("fcntl")
     (tmp_path / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
 
     class TimedOutProcess:
