@@ -24,7 +24,9 @@
     const treePane = el("section", "", "latex-pane latex-tree");
     const editorPane = el("section", "", "latex-pane latex-editor-pane");
     const previewPane = el("section", "", "latex-pane latex-preview");
-    const treeBar = el("div", "", "latex-toolbar");
+    const treeBar = el("div", "", "latex-tree-toolbar");
+    const treeHeader = el("div", "", "latex-tree-header");
+    const projectName = el("div", "No project open", "latex-project-name");
     const editorBar = el("div", "", "latex-toolbar");
     const previewBar = el("div", "", "latex-toolbar");
     const tree = el("div", "", "latex-tree-list");
@@ -58,6 +60,28 @@
       expanded: new Set([""]), selectedDir: "", font: 14, scale: 1.2,
       history: [], historyIndex: -1, pdf: null, stale: false, generation: 0 };
     const imageTypes = /\.(png|jpe?g|gif|webp|svg|bmp|tiff?)$/i;
+    function icon(name) {
+      const node = el("span", "", "latex-tree-icon");
+      if (["folder", "folder-plus", "image-plus"].includes(name)) {
+        const shapes = {
+          folder: '<path d="M3 7h7l2 2h9v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>',
+          "folder-plus": '<path d="M3 7h7l2 2h9v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M12 11v6m-3-3h6"></path>',
+          "image-plus": '<rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8" cy="9" r="1.5"></circle><path d="m4 18 5-5 3 3 3-3 5 5"></path><path d="M17 6v4m-2-2h4"></path>',
+        };
+        node.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + shapes[name] + '</svg>';
+      } else {
+        node.innerHTML = window.ElectroBoyPaneTools.iconSvg(name, "latex-icon-svg");
+      }
+      return node;
+    }
+    function iconButton(label, iconName, action, className = "") {
+      const control = button("", action);
+      control.className = `latex-icon-button ${className}`.trim();
+      control.title = label;
+      control.setAttribute("aria-label", label);
+      control.append(icon(iconName));
+      return control;
+    }
     const showError = (error) => { status.textContent = error?.message || String(error); };
     async function api(action, extra = {}) {
       const response = await fetch(contextUrl("/api/latex"), {
@@ -116,6 +140,7 @@
       }
       refreshTitle();
       status.textContent = "Opened " + path;
+      await renderTree();
     }
     function markStale() {
       state.generation++;
@@ -123,13 +148,19 @@
     }
     async function renderTree() {
       tree.replaceChildren();
-      if (!state.root) return;
+      if (!state.root) {
+        tree.append(el("div", "Open a project to browse its files.", "latex-tree-empty"));
+        return;
+      }
       async function addDirectory(path, parent, depth) {
         const result = await api("list", { path });
         for (const entry of result.entries) {
-          const row = el("div", "", "latex-tree-row");
-          row.style.paddingLeft = (depth * 14) + "px";
-          const name = button((entry.directory ? (state.expanded.has(entry.path) ? "▾ " : "▸ ") : "") + entry.name, async () => {
+          const expanded = entry.directory && state.expanded.has(entry.path);
+          const row = el("div", "", `latex-tree-row ${entry.directory ? "directory" : "file"}`);
+          row.classList.toggle("expanded", expanded);
+          row.classList.toggle("active", entry.directory ? entry.path === state.selectedDir : entry.path === state.path);
+          row.style.setProperty("--latex-depth-indent", `${depth * 16}px`);
+          const name = button("", async () => {
             if (entry.symlink) throw new Error("Symbolic links cannot be opened.");
             if (entry.directory) {
               state.selectedDir = entry.path;
@@ -138,25 +169,41 @@
               await renderTree();
             } else if (!imageTypes.test(entry.name)) await openFile(entry.path);
           });
-          if (entry.path === state.selectedDir) name.classList.add("selected");
+          name.className = "latex-tree-entry";
+          name.title = entry.path;
+          name.setAttribute("aria-label", entry.name);
+          if (entry.directory) name.setAttribute("aria-expanded", String(expanded));
+          name.append(icon(entry.directory ? (expanded ? "folder-open" : "folder") : "file"),
+            el("span", entry.name, "latex-tree-name"));
           name.addEventListener("dblclick", async () => {
             if (!entry.directory && imageTypes.test(entry.name)) {
               try { await api("view-image", { path: entry.path }); status.textContent = "Opened on the service machine."; }
               catch (error) { showError(error); }
             }
           });
-          row.append(name); parent.append(row);
+          row.append(name,
+            iconButton(`Rename ${entry.path}`, "edit", () => renameEntry(entry.path)),
+            iconButton(`Delete ${entry.path}`, "delete", () => deleteEntry(entry.path), "danger"));
+          if (entry.directory) {
+            const disclosure = el("span", "", "latex-tree-disclosure");
+            disclosure.setAttribute("aria-hidden", "true");
+            row.append(disclosure);
+          }
+          parent.append(row);
           if (entry.directory && !entry.symlink && state.expanded.has(entry.path)) {
             await addDirectory(entry.path, parent, depth + 1);
           }
         }
       }
       await addDirectory("", tree, 0);
+      if (!tree.childElementCount) tree.append(el("div", "This project is empty.", "latex-tree-empty"));
     }
     async function setProject(root) {
       if (!await canLeave()) return;
       const result = await api("open", { root });
       state.root = result.root; state.path = ""; state.original = ""; state.revision = "";
+      projectName.textContent = state.root.split(/[\\/]/).filter(Boolean).pop() || state.root;
+      projectName.title = state.root;
       state.expanded = new Set([""]); state.selectedDir = ""; state.build = "";
       state.history = []; state.historyIndex = -1;
       source.value = ""; source.disabled = true; pages.replaceChildren(); refreshTitle();
@@ -226,14 +273,15 @@
           event.data?.selection_channel !== selectionChannel) return;
       setProject(event.data.path).catch(showError);
     });
-    treeBar.append(button("Open project", () => {
+    const openProject = button("Open project", () => {
       const params = new URLSearchParams({ mode: "project", path: state.root || ".", selection_channel: selectionChannel });
       projectPicker = window.open("/file-browser?" + params, "electroboy-latex-browser", "popup=yes,width=980,height=720,resizable=yes");
       if (!projectPicker) throw new Error("Project browser was blocked by the browser.");
-    }), button("New file", () => create(false)), button("New folder", () => create(true)),
-    button("Add images", () => picker.click()), picker,
-    button("Rename", async () => {
-      const path = prompt("Project-relative path to rename:", state.path || state.selectedDir);
+    });
+    openProject.className = "latex-open-project";
+    openProject.prepend(icon("folder-open"));
+    async function renameEntry(selectedPath) {
+      const path = selectedPath || prompt("Project-relative path to rename:", state.path || state.selectedDir);
       if (!path) return;
       if ((state.path === path || state.path.startsWith(path + "/")) && !await canLeave()) return;
       const destination = prompt("New project-relative path:", path);
@@ -248,8 +296,9 @@
       if (state.selectedDir === path || state.selectedDir.startsWith(path + "/")) state.selectedDir = destination + state.selectedDir.slice(path.length);
       state.expanded = new Set([...state.expanded].map((item) => item === path || item.startsWith(path + "/") ? destination + item.slice(path.length) : item));
       refreshTitle(); markStale(); await renderTree();
-    }), button("Delete", async () => {
-      const path = prompt("Project-relative path to delete:", state.path || state.selectedDir);
+    }
+    async function deleteEntry(selectedPath) {
+      const path = selectedPath || prompt("Project-relative path to delete:", state.path || state.selectedDir);
       if (!path || !confirm("Delete " + path + " and everything inside it?")) return;
       if ((state.path === path || state.path.startsWith(path + "/")) && !await canLeave()) return;
       await api("delete", { path });
@@ -257,7 +306,12 @@
       if (main.value === path || main.value.startsWith(path + "/")) { main.remove(main.selectedIndex); main.selectedIndex = -1; localStorage.removeItem("electroboy.latex.main:" + state.root); }
       if (state.selectedDir === path || state.selectedDir.startsWith(path + "/")) state.selectedDir = "";
       markStale(); await renderTree();
-    }));
+    }
+    treeBar.append(openProject,
+      iconButton("New file", "file-plus", () => create(false)),
+      iconButton("New folder", "folder-plus", () => create(true)),
+      iconButton("Add images", "image-plus", () => picker.click()), picker);
+    treeHeader.append(projectName, treeBar);
     main.addEventListener("change", () => localStorage.setItem("electroboy.latex.main:" + state.root, main.value));
     const tools = el("details", "", "latex-tools");
     tools.append(el("summary", "Tools"));
@@ -290,7 +344,7 @@
       else findStatus.textContent = "No editable match selected";
     }),
     matchLabel, findStatus, el("div", "Font size"), button("−", () => font(-1)), fontLabel, button("+", () => font(1)),
-    el("div", "File"), button("Open", () => treeBar.querySelector("button").click()),
+    el("div", "File"), button("Open", () => openProject.click()),
     button("New", () => create(false)), button("Save", save),
     button("Close", async () => { if (await canLeave()) { state.path = ""; state.original = ""; source.value = ""; source.disabled = true; refreshTitle(); } }),
     button("Refresh", async () => { if (state.path && await canLeave()) await openFile(state.path, false, true); }),
@@ -396,7 +450,7 @@
     previewBar.append(button("Previous page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
       pageNumberInput, button("Next page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
       button("−", async () => { state.scale = Math.max(.5, state.scale - .2); await renderPdf(); }), button("+", async () => { state.scale = Math.min(3, state.scale + .2); await renderPdf(); }), download);
-    treePane.append(treeBar, dependencyStatus, installTools, tree); editorPane.append(editorBar, source, status, diagnosticList, log);
+    treePane.append(treeHeader, dependencyStatus, installTools, tree); editorPane.append(editorBar, source, status, diagnosticList, log);
     function divider(pane, label) {
       const bar = el("div", "", "latex-divider");
       bar.tabIndex = 0; bar.setAttribute("role", "separator");

@@ -1,16 +1,37 @@
 .latex-workspace { display:flex; height:100%; min-height:0; overflow:auto; color:var(--theme-text, #ddd); }
 .latex-pane { display:flex; flex-direction:column; min-width:180px; min-height:0; overflow:auto; border-right:1px solid #777; }
-.latex-tree { width:24%; flex:none; }
+.latex-tree { width:24%; flex:none; background:var(--theme-panel, #f8fbff); color:var(--theme-text, #1d3348); }
 .latex-editor-pane { width:38%; flex:none; }
 .latex-divider { width:6px; flex:none; cursor:col-resize; background:transparent; }
 .latex-divider:focus, .latex-divider:hover { background:var(--theme-accent, #1c7ed6); }
 .latex-preview { flex:1; min-width:260px; }
 .latex-toolbar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:5px; }
 .latex-toolbar input { min-width:60px; max-width:160px; }
-.latex-tree-list { overflow:auto; padding:4px; }
-.latex-tree-row { display:flex; align-items:center; gap:4px; white-space:nowrap; }
-.latex-tree-row button { border:0; background:transparent; color:inherit; cursor:pointer; }
-.latex-tree-row .selected { font-weight:bold; }
+.latex-tree-header { display:grid; gap:8px; padding:12px 10px 8px; }
+.latex-project-name { overflow:hidden; color:var(--theme-text, #1d3348); font-size:var(--ui-small-font-size, 13px); font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
+.latex-tree-toolbar { display:flex; align-items:center; gap:4px; min-width:0; }
+.latex-open-project { display:inline-flex; align-items:center; gap:6px; min-width:0; border:1px solid var(--theme-border, #c0d0df); border-radius:6px; background:var(--theme-raised, #eef4fa); color:var(--theme-text, #1d3348); font:inherit; font-size:var(--ui-small-font-size, 13px); padding:5px 8px; cursor:pointer; }
+.latex-open-project:hover, .latex-open-project:focus-visible { border-color:var(--theme-accent, #1c7ed6); outline:none; }
+.latex-tree-list { display:grid; align-content:start; gap:3px; overflow:auto; min-height:0; padding:2px 8px 10px; }
+.latex-tree-empty { color:var(--theme-muted, #48627a); font-size:var(--ui-small-font-size, 13px); line-height:1.35; padding:4px 2px; }
+.latex-tree-row { display:flex; align-items:center; width:calc(100% - var(--latex-depth-indent, 0px)); min-height:32px; min-width:0; margin-left:var(--latex-depth-indent, 0px); border:1px solid var(--theme-border, #c0d0df); border-radius:6px; background:var(--theme-panel, #fff); color:var(--theme-text, #243f53); font-size:var(--ui-small-font-size, 13px); padding:0 5px 0 8px; }
+.latex-tree-row.directory { min-height:34px; border-radius:999px; background:var(--theme-accent-soft, #dbeeff); box-shadow:0 1px 0 rgb(255 255 255 / 16%) inset, 0 8px 18px rgb(18 48 78 / 14%); padding:0 7px 0 10px; }
+.latex-tree-row.directory:hover, .latex-tree-row.directory.expanded { background:color-mix(in srgb, var(--theme-accent-soft, #dbeeff) 88%, var(--theme-panel, white)); }
+.latex-tree-row.active { border-color:var(--theme-accent, #1c7ed6); background:var(--theme-accent-soft, #dbeeff); }
+.latex-tree-row.active .latex-tree-name { font-weight:650; }
+.latex-tree-entry { display:flex; flex:1; align-items:center; gap:6px; min-width:0; align-self:stretch; border:0; background:transparent; color:inherit; font:inherit; text-align:left; padding:0; cursor:pointer; }
+.latex-tree-entry:focus-visible { outline:2px solid var(--theme-accent, #1c7ed6); outline-offset:2px; border-radius:5px; }
+.latex-tree-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.latex-tree-icon { display:inline-flex; flex:none; align-items:center; justify-content:center; width:18px; height:18px; color:var(--theme-muted, #48627a); }
+.latex-tree-row.directory .latex-tree-entry .latex-tree-icon { color:var(--theme-accent, #1c7ed6); }
+.latex-tree-icon svg { width:16px; height:16px; }
+.latex-icon-button { display:inline-flex; flex:none; align-items:center; justify-content:center; width:26px; height:26px; border:1px solid transparent; border-radius:999px; background:transparent; color:inherit; padding:0; cursor:pointer; opacity:.78; }
+.latex-icon-button .latex-tree-icon { color:inherit; }
+.latex-icon-button .latex-tree-icon svg { width:14px; height:14px; }
+.latex-icon-button:hover, .latex-icon-button:focus-visible { border-color:color-mix(in srgb, var(--theme-accent, #66d9e8) 50%, transparent); background:color-mix(in srgb, var(--theme-panel, #fff) 25%, transparent); box-shadow:0 0 0 2px rgb(102 217 232 / 24%); opacity:1; outline:none; }
+.latex-icon-button.danger:hover, .latex-icon-button.danger:focus-visible { color:var(--theme-danger, #c0392b); }
+.latex-tree-disclosure { flex:none; width:7px; height:7px; margin:0 4px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(-45deg); opacity:.78; }
+.latex-tree-row.expanded .latex-tree-disclosure { transform:rotate(45deg); }
 .latex-source { flex:1; min-height:120px; resize:none; font-family:monospace; white-space:pre; tab-size:2; }
 .latex-status { padding:4px; white-space:pre-wrap; }
 .latex-log { max-height:160px; overflow:auto; white-space:pre-wrap; }

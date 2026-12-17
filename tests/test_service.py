@@ -145,6 +145,13 @@ class ServiceTests(unittest.TestCase):
         latex_script = read_service_text_asset("js/modules/latex.js", modules)
         self.assertIn("Install LaTeX tools", latex_script)
         self.assertIn('api("install")', latex_script)
+        self.assertIn("latex-tree-entry", latex_script)
+        self.assertIn("latex-tree-disclosure", latex_script)
+        self.assertIn('iconButton(`Rename ${entry.path}`', latex_script)
+        self.assertIn('iconButton(`Delete ${entry.path}`', latex_script)
+        latex_styles = read_service_text_asset("css/latex.css", modules)
+        self.assertIn(".latex-tree-row.directory", latex_styles)
+        self.assertIn("var(--theme-accent-soft", latex_styles)
 
     def setUp(self) -> None:
         from uuid import uuid4
