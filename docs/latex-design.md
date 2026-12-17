@@ -112,6 +112,8 @@ never a shell command assembled from project paths. Enable SyncTeX and
 noninteractive error handling, disable shell escape by default, and set a
 bounded execution time. Bibliography and repeated passes are handled by
 `latexmk` when supported by the installed tools and project configuration.
+The command ignores `latexmkrc` files, so projects that rely on custom
+`latexmk` recipes need an explicit adaptation before they can build here.
 
 Compile saves the active editor first. A failed save or unresolved external
 change blocks compilation. Run one build at a time per project and disable
@@ -187,6 +189,9 @@ line. Define exact arguments and output in CLI help and user documentation.
 CLI and service routes call the same Python operations and use the same build
 and mapping rules. The GUI calls the service routes, which use that capability;
 it does not launch a separate CLI process or implement a second compiler path.
+Capability CLI providers use the `electroboy.module_cli` entry-point group.
+This keeps their metadata distinct from workflow CLI providers, which allows an
+older project runtime snapshot to coexist with a newer capability installation.
 
 Resolve paths against the selected project root for every operation, including
 SyncTeX results. Reject traversal and symlink escapes. Limit destructive
@@ -285,9 +290,10 @@ missing requirement or changes an agreed behavior.
   [template repository](https://github.com/BCMSLab/latex_templates).
 - Aggregate and split-module wheels were built and the PDF.js assets and license
   inspected. Split-package startup checks pass for core alone and each workflow.
-- The full test suite was interrupted after unrelated browser smoke failures and
-  an extended stall; it has not completed. A focused service and CLI regression
-  run passed. The apt package selection was simulated successfully on Ubuntu.
+- The full test suite was interrupted after an unrelated corkboard browser smoke
+  failure and a stall in IDE network sandbox cleanup; it has not completed. A
+  focused service and CLI regression run passed. The apt package selection was
+  simulated successfully on Ubuntu.
   Rocky Linux's default repositories lacked several proposed dnf packages, so
   automatic tool installation is limited to apt-based Linux.
 

@@ -26,7 +26,7 @@ recent_projects = "electroboy.modules.recent_projects:module"
 review_reports = "electroboy.modules.review_reports:module"
 structured_documents = "electroboy.modules.structured_documents:module"
 
-[project.entry-points."electroboy.cli"]
+[project.entry-points."electroboy.module_cli"]
 latex = "electroboy.modules.latex_cli:command_provider"
 
 [tool.setuptools]

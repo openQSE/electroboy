@@ -1,6 +1,7 @@
 """CLI coverage for the service-side LaTeX capability."""
 
 from electroboy.modules.latex_cli import command_provider
+from types import SimpleNamespace
 
 
 def test_check_reports_missing_tools(monkeypatch, capsys):
@@ -28,3 +29,15 @@ def test_inverse_search_returns_shared_mapping(monkeypatch, capsys):
     assert command_provider().run(["latex", "inverse-search", "/tmp/project",
                                    "abc", "1", "150", "130"]) == 0
     assert '"path": "sections/intro.tex"' in capsys.readouterr().out
+
+
+def test_install_invokes_apt_and_checks_tools(monkeypatch):
+    commands = []
+    monkeypatch.setattr("electroboy.modules.latex_cli.shutil.which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr("electroboy.modules.latex_cli.os.geteuid", lambda: 0)
+    monkeypatch.setattr("electroboy.modules.latex_cli.subprocess.run",
+                        lambda command, check: commands.append(command) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr("electroboy.modules.latex_cli.check_tools", lambda: {"pdflatex": "/usr/bin/pdflatex"})
+    assert command_provider().run(["latex", "install"]) == 0
+    assert commands[0][:3] == ["apt-get", "install", "-y"]
+    assert "latexmk" in commands[0] and "biber" in commands[0]

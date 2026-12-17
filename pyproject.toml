@@ -49,6 +49,8 @@ code-learner = "electroboy.workflows.code_learner.plugin:workflow"
 
 [project.entry-points."electroboy.cli"]
 software = "electroboy.workflows.software.cli:command_provider"
+
+[project.entry-points."electroboy.module_cli"]
 latex = "electroboy.modules.latex_cli:command_provider"
 
 [tool.setuptools.packages.find]

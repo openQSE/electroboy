@@ -78,6 +78,19 @@ def production_wheels(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Pat
     return wheels
 
 
+def test_latex_command_in_core_and_modules_installation(production_wheels, tmp_path):
+    site = tmp_path / "site"
+    install_packages(site, production_wheels, ("electroboy-core", "electroboy-modules"))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(site)
+    env["PYTHONNOUSERSITE"] = "1"
+    result = subprocess.run([sys.executable, "-S", "-m", "electroboy", "latex", "--help"],
+                            cwd=tmp_path, env=env, capture_output=True, text=True,
+                            timeout=30, check=False)
+    assert result.returncode == 0, result.stderr
+    assert "inverse-search" in result.stdout
+
+
 @pytest.mark.parametrize(
     ("packages", "expected_workflows"),
     [

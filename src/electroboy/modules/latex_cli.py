@@ -40,7 +40,7 @@ class LatexCommands:
         try:
             if args.action == "install":
                 if shutil.which("apt-get"):
-                    command = ["apt-get", "install", "-y", "latexmk", "texlive-latex-recommended", "texlive-latex-extra", "texlive-fonts-recommended", "texlive-bibtex-extra"]
+                    command = ["apt-get", "install", "-y", "latexmk", "biber", "texlive-latex-recommended", "texlive-latex-extra", "texlive-fonts-recommended", "texlive-bibtex-extra"]
                 else:
                     raise RuntimeError("automatic installation requires apt-get; install TeX Live and latexmk using your platform's package manager, then run electroboy latex check")
                 if os.geteuid() != 0:

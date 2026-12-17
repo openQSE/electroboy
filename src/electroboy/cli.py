@@ -12,6 +12,7 @@ from . import core_cli
 
 
 CLI_ENTRY_POINT_GROUP = "electroboy.cli"
+MODULE_CLI_ENTRY_POINT_GROUP = "electroboy.module_cli"
 CORE_COMMANDS = frozenset({"serve", "service"})
 
 
@@ -29,8 +30,12 @@ class CommandProvider(Protocol):
 def _entry_points() -> tuple[metadata.EntryPoint, ...]:
     discovered = metadata.entry_points()
     if hasattr(discovered, "select"):
-        return tuple(discovered.select(group=CLI_ENTRY_POINT_GROUP))
-    return tuple(discovered.get(CLI_ENTRY_POINT_GROUP, ()))
+        return tuple(discovered.select(group=CLI_ENTRY_POINT_GROUP)) + tuple(
+            discovered.select(group=MODULE_CLI_ENTRY_POINT_GROUP)
+        )
+    return tuple(discovered.get(CLI_ENTRY_POINT_GROUP, ())) + tuple(
+        discovered.get(MODULE_CLI_ENTRY_POINT_GROUP, ())
+    )
 
 
 def command_providers() -> tuple[CommandProvider, ...]:
