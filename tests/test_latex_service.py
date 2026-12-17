@@ -1,0 +1,59 @@
+"""Service contract tests for LaTeX source operations."""
+
+import base64
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from electroboy.modules.latex import _action
+
+
+def call(root, action, **values):
+    payload = {"root": str(root), "action": action, **values}
+    return _action(SimpleNamespace(body=lambda: payload))
+
+
+def test_source_revision_and_image_import(tmp_path):
+    source = tmp_path / "main.tex"
+    source.write_text("first", encoding="utf-8")
+    read = call(tmp_path, "read", path="main.tex")
+    assert read.payload["text"] == "first"
+    source.write_text("external", encoding="utf-8")
+    conflict = call(tmp_path, "save", path="main.tex", text="local",
+                    revision=read.payload["revision"])
+    assert conflict.status == 409
+    assert source.read_text() == "external"
+    encoded = base64.b64encode(b"image bytes").decode()
+    assert call(tmp_path, "import", path="fig.png", data=encoded).payload["ok"]
+    assert (tmp_path / "fig.png").read_bytes() == b"image bytes"
+    assert call(tmp_path, "import", path="fig.png", data=encoded).status == 409
+    assert call(tmp_path, "import", path="../escape.png", data=encoded).status == 409
+
+
+def test_image_viewer_errors_are_reported(tmp_path):
+    (tmp_path / "figure.png").write_bytes(b"image")
+    with patch("electroboy.modules.latex.subprocess.Popen", side_effect=FileNotFoundError("no viewer")):
+        response = call(tmp_path, "view-image", path="figure.png")
+    assert response.status == 409
+    assert "no viewer" in response.payload["error"]
+
+
+def test_image_viewer_uses_service_file_path(tmp_path):
+    (tmp_path / "figure.png").write_bytes(b"image")
+    process = SimpleNamespace(returncode=0, communicate=lambda timeout: (None, b""))
+    with patch("electroboy.modules.latex.subprocess.Popen", return_value=process) as launch:
+        response = call(tmp_path, "view-image", path="figure.png")
+    assert response.payload["ok"]
+    assert launch.call_args.args[0][-1] == str(tmp_path / "figure.png")
+
+
+def test_text_encoding_and_line_endings_are_preserved(tmp_path):
+    source = tmp_path / "main.tex"
+    source.write_bytes("café\r\nnext\r\n".encode("latin-1"))
+    data = call(tmp_path, "read", path="main.tex").payload
+    assert data["text"] == "café\nnext\n"
+    assert data["encoding"] == "latin-1"
+    result = call(tmp_path, "save", path="main.tex", revision=data["revision"],
+                  text=data["text"] + "end\n", encoding=data["encoding"],
+                  line_ending=data["line_ending"])
+    assert result.status == 200
+    assert source.read_bytes() == "café\r\nnext\r\nend\r\n".encode("latin-1")

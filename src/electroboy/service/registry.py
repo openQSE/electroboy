@@ -28,6 +28,7 @@ _SOURCE_MODULE_FACTORIES = {
     "corkboard": "electroboy.modules.corkboard:module",
     "file_browser": "electroboy.modules.file_browser:module",
     "ide": "electroboy.modules.ide:module",
+    "latex": "electroboy.modules.latex:module",
     "markdown_documents": "electroboy.modules.markdown_documents:module",
     "mind_map": "electroboy.modules.mind_map:module",
     "progress": "electroboy.modules.progress:module",

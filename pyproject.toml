@@ -33,6 +33,7 @@ calendar = "electroboy.modules.calendar:module"
 corkboard = "electroboy.modules.corkboard:module"
 file_browser = "electroboy.modules.file_browser:module"
 ide = "electroboy.modules.ide:module"
+latex = "electroboy.modules.latex:module"
 markdown_documents = "electroboy.modules.markdown_documents:module"
 mind_map = "electroboy.modules.mind_map:module"
 progress = "electroboy.modules.progress:module"
@@ -48,6 +49,7 @@ code-learner = "electroboy.workflows.code_learner.plugin:workflow"
 
 [project.entry-points."electroboy.cli"]
 software = "electroboy.workflows.software.cli:command_provider"
+latex = "electroboy.modules.latex_cli:command_provider"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -63,7 +65,7 @@ electroboy = [
   "assets/service/js/*.js",
   "assets/service/js/core/*.js",
 ]
-"electroboy.modules" = ["assets/*.js", "assets/*.css", "mode-instruction/*.md"]
+"electroboy.modules" = ["assets/*.js", "assets/*.mjs", "assets/*.css", "assets/*-LICENSE.txt", "mode-instruction/*.md"]
 "electroboy.ide" = [
   "THIRD_PARTY-NOTICES.md",
   "runtime-artifacts.json",

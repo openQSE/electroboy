@@ -45,6 +45,15 @@ def command_providers() -> tuple[CommandProvider, ...]:
 
         provider = command_provider()
         providers[provider.id] = provider
+    if "latex" not in providers:
+        try:
+            from .modules.latex_cli import command_provider as latex_provider
+        except ModuleNotFoundError as error:
+            if error.name not in {"electroboy.modules", "electroboy.modules.latex_cli"}:
+                raise
+        else:
+            provider = latex_provider()
+            providers[provider.id] = provider
     return tuple(providers.values())
 
 
@@ -62,6 +71,9 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the standard parser from installed command contributions."""
 
     providers = command_providers()
+    default_provider = next((provider for provider in providers if provider.id == "software"), None)
+    if default_provider is not None:
+        return default_provider.build_parser()
     if providers:
         return providers[0].build_parser()
     return core_cli.build_parser()

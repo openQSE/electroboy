@@ -18,6 +18,7 @@ calendar = "electroboy.modules.calendar:module"
 corkboard = "electroboy.modules.corkboard:module"
 file_browser = "electroboy.modules.file_browser:module"
 ide = "electroboy.modules.ide:module"
+latex = "electroboy.modules.latex:module"
 markdown_documents = "electroboy.modules.markdown_documents:module"
 progress = "electroboy.modules.progress:module"
 project_shell = "electroboy.modules.project_shell:module"
@@ -25,10 +26,13 @@ recent_projects = "electroboy.modules.recent_projects:module"
 review_reports = "electroboy.modules.review_reports:module"
 structured_documents = "electroboy.modules.structured_documents:module"
 
+[project.entry-points."electroboy.cli"]
+latex = "electroboy.modules.latex_cli:command_provider"
+
 [tool.setuptools]
 package-dir = { "" = "../../src" }
 packages = ["electroboy.modules"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-"electroboy.modules" = ["assets/*.js", "assets/*.css", "mode-instruction/*.md"]
+"electroboy.modules" = ["assets/*.js", "assets/*.mjs", "assets/*.css", "assets/*-LICENSE.txt", "mode-instruction/*.md"]

@@ -161,6 +161,7 @@ finally:
                     "core",
                     "file_browser",
                     "ide",
+                    "latex",
                     "markdown_documents",
                     "mind_map",
                     "progress",

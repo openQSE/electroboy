@@ -36,6 +36,22 @@ python -m pip install -e .
 electroboy --help
 ```
 
+The LaTeX workspace runs pdfLaTeX on the machine hosting the ElectroBoy
+service. On Linux systems using apt or dnf, install its TeX Live dependencies
+with `electroboy latex install` and verify them with `electroboy latex check`.
+The installation command uses the system package manager and may request
+administrator authentication. It installs `latexmk`, pdfLaTeX, SyncTeX, and
+common LaTeX and bibliography packages. A project may need additional TeX
+packages. Python package installation alone does not install these system tools.
+
+Open an extracted project directory in the LaTeX pane, select its main `.tex`
+file, and use Compile to display its PDF. The CLI also supports
+`electroboy latex compile PROJECT MAIN` and
+`electroboy latex inverse-search PROJECT BUILD_ID PAGE X Y`; coordinates are
+PDF points measured from the top-left of the page. Run `electroboy latex --help`
+for command details. Compile projects only when their source is trusted; TeX
+processing is not a sandbox. Image viewers open on the service machine.
+
 Run directly from a checkout:
 
 ```bash

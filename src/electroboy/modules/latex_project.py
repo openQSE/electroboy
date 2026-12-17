@@ -11,6 +11,8 @@ class LatexProject:
     """Manage project entries without allowing paths outside the project."""
 
     def __init__(self, root: str | Path):
+        if not str(root).strip():
+            raise ValueError("project root is required")
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("project root must be a directory")

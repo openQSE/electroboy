@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import fcntl
+import hashlib
 from pathlib import Path
 import re
 import signal
@@ -16,6 +17,24 @@ from .latex_project import LatexProject
 
 BUILD_DIRECTORY = ".electroboy-latex-build"
 TOOLS = ("pdflatex", "latexmk", "synctex")
+
+
+def project_signature(project: LatexProject) -> str:
+    digest = hashlib.sha256()
+    for root, directories, files in os.walk(project.root, followlinks=False):
+        directories[:] = sorted(name for name in directories
+                                if name not in {BUILD_DIRECTORY, ".git", ".electroboy"}
+                                and not (Path(root) / name).is_symlink())
+        for name in sorted(files):
+            path = Path(root) / name
+            if path.is_symlink():
+                continue
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            digest.update(f"{path.relative_to(project.root)}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode())
+    return digest.hexdigest()
 
 
 def check_tools() -> dict[str, str | None]:
@@ -40,6 +59,7 @@ def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
         except BlockingIOError as error:
             raise RuntimeError("a build is already running for this project") from error
         with tempfile.TemporaryDirectory(prefix="build-", dir=build_root) as directory:
+            signature = project_signature(project)
             command = ["latexmk", "-norc", "-pdf", "-interaction=nonstopmode",
                        "-file-line-error", "-halt-on-error", "-synctex=1",
                        "-pdflatex=pdflatex -no-shell-escape %O %S",
@@ -64,10 +84,12 @@ def compile_project(root: str | Path, main: str, timeout: int = 120) -> dict:
                 destination.mkdir()
                 shutil.copy2(pdf, destination / pdf.name)
                 shutil.copy2(sync, destination / sync.name)
+                (destination / "source-signature").write_text(signature, encoding="ascii")
                 pointer = build_root / ("current-" + build_id)
                 pointer.write_text(build_id + "\n" + pdf.name + "\n", encoding="utf-8")
                 os.replace(pointer, build_root / "current")
                 return {"ok": True, "build_id": build_id, "pdf": pdf.name,
+                        "stale": signature != project_signature(project),
                         "log": log, "diagnostics": diagnostics}
             return {"ok": False, "log": log, "diagnostics": diagnostics}
     finally:
@@ -128,4 +150,9 @@ def inverse_search(root: str | Path, build_id: str, page: int,
     resolved = project.path(path.as_posix())
     if not resolved.is_file():
         raise ValueError("mapped source file is unavailable")
-    return {"path": path.as_posix(), "line": int(line.group(1)), "build_id": build_id}
+    if current_pdf(root)[0] != build_id:
+        raise ValueError("preview has changed; retry with the current build")
+    signature_file = pdf.parent / "source-signature"
+    stale = not signature_file.is_file() or signature_file.read_text(encoding="ascii") != project_signature(project)
+    return {"path": path.as_posix(), "line": int(line.group(1)), "build_id": build_id,
+            "stale": stale}
