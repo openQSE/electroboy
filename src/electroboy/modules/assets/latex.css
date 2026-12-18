@@ -58,9 +58,12 @@
 .latex-spell-overlay { position:absolute; inset:0 auto auto 0; overflow:hidden; pointer-events:none; }
 .latex-spell-content { box-sizing:border-box; width:100%; color:transparent; white-space:pre-wrap; overflow-wrap:anywhere; }
 .latex-spelling-error { text-decoration:underline wavy var(--theme-error, #ff7373); text-decoration-skip-ink:none; }
-.latex-source-menu { position:absolute; z-index:10; padding:4px; background:var(--theme-panel, #1d2638); border:1px solid var(--theme-border, #364156); border-radius:5px; }
+.latex-source-menu { position:absolute; z-index:10; max-height:100%; overflow:auto; padding:4px; background:var(--theme-panel, #1d2638); border:1px solid var(--theme-border, #364156); border-radius:5px; }
 .latex-source-menu[hidden] { display:none; }
-.latex-source-menu button { color:var(--theme-text, #eee); background:transparent; border:0; padding:6px; cursor:pointer; }
+.latex-source-menu button { display:block; width:100%; text-align:left; color:var(--theme-text, #eee); background:transparent; border:0; padding:6px; cursor:pointer; }
+.latex-source-menu button:hover, .latex-source-menu button:focus-visible { background:var(--theme-accent-soft, #243951); }
+.latex-spelling-empty { color:var(--theme-muted, #aab8ce); padding:6px; }
+.latex-spelling-actions:not(:empty) { border-bottom:1px solid var(--theme-border, #364156); margin-bottom:4px; padding-bottom:4px; }
 .latex-status { padding:4px; white-space:pre-wrap; }
 .latex-output-bar { display:flex; align-items:center; gap:8px; flex:none; min-height:30px; border-top:1px solid var(--theme-border, #364156); background:var(--theme-panel, #151b29); color:var(--theme-text, #e7edf7); font-size:var(--ui-small-font-size, 13px); padding:3px 6px; }
 .latex-output-toggle { width:28px; height:24px; border:1px solid var(--theme-border, #364156); border-radius:8px; background:var(--theme-panel, #1d2638); color:var(--theme-text, #d8e3f4); font:inherit; line-height:1; padding:0; cursor:pointer; }

@@ -778,15 +778,40 @@
     source.addEventListener("scroll", persistSession);
     const sourceMenu = el("div", "", "latex-source-menu");
     sourceMenu.hidden = true;
+    const spellingActions = el("div", "", "latex-spelling-actions");
     const showInPdfMenu = button("Show in PDF", async () => { sourceMenu.hidden = true; await showInPdf(); });
-    sourceMenu.append(showInPdfMenu);
+    sourceMenu.append(spellingActions, showInPdfMenu);
     editorBody.append(sourceMenu);
     source.addEventListener("contextmenu", (event) => {
       event.preventDefault();
+      spellingActions.replaceChildren();
+      const misspelling = spellcheck.atPoint(event.clientX, event.clientY);
+      if (misspelling) {
+        const project = state.root, path = state.path;
+        const suggestions = misspelling.suggestions.filter(value => typeof value === "string" && value);
+        if (!suggestions.length) {
+          const empty = el("div", "No spelling suggestions", "latex-spelling-empty");
+          spellingActions.append(empty);
+        }
+        for (const suggestion of suggestions) {
+          spellingActions.append(button(suggestion, () => {
+            sourceMenu.hidden = true;
+            if (state.root !== project || state.path !== path || source.value !== misspelling.text) {
+              showError(new Error("The file changed; right-click the word again."));
+              return;
+            }
+            source.setRangeText(suggestion, misspelling.start, misspelling.end, "end");
+            source.dispatchEvent(new Event("input", { bubbles: true }));
+            source.focus();
+          }));
+        }
+      }
       const rect = editorBody.getBoundingClientRect();
       sourceMenu.style.left = Math.max(0, Math.min(event.clientX - rect.left, rect.width - 145)) + "px";
-      sourceMenu.style.top = Math.max(0, Math.min(event.clientY - rect.top, rect.height - 35)) + "px";
-      sourceMenu.hidden = false; showInPdfMenu.focus();
+      sourceMenu.style.top = "0px";
+      sourceMenu.hidden = false;
+      sourceMenu.style.top = Math.max(0, Math.min(event.clientY - rect.top, rect.height - sourceMenu.offsetHeight)) + "px";
+      (spellingActions.querySelector("button") || showInPdfMenu).focus();
     });
     sourceMenu.addEventListener("keydown", event => {
       if (event.key === "Escape") { sourceMenu.hidden = true; source.focus(); }

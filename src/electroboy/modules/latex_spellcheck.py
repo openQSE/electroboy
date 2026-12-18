@@ -105,7 +105,7 @@ def prose_words(text: str) -> list[tuple[str, int, int]]:
             if all(mask[match.start():match.end()])]
 
 
-def check_prose(text: str) -> list[dict[str, int | str]]:
+def check_prose(text: str) -> list[dict[str, object]]:
     if len(text) > 1_000_000:
         raise ValueError("File is too large for spell checking")
     executable = shutil.which("aspell")
@@ -116,18 +116,33 @@ def check_prose(text: str) -> list[dict[str, int | str]]:
         return []
     unique = list(dict.fromkeys(word for word, _, _ in words))
     try:
-        result = subprocess.run([executable, "list", "--lang=en", "--encoding=utf-8"],
-                                input="\n".join(unique) + "\n", text=True,
+        result = subprocess.run([executable, "-a", "--lang=en", "--encoding=utf-8"],
+                                input="".join("^" + word + "\n" for word in unique), text=True,
                                 encoding="utf-8", errors="replace", capture_output=True,
                                 timeout=15, check=False)
     except subprocess.TimeoutExpired as error:
         raise RuntimeError("Spell checking timed out") from error
     if result.returncode:
         raise RuntimeError("Aspell could not check the file: " + result.stderr.strip()[:1000])
-    missing = set(result.stdout.splitlines())
+    lines = result.stdout.splitlines()
+    if not lines or not lines[0].startswith("@(#)"):
+        raise RuntimeError("Aspell returned an invalid response")
+    groups = "\n".join(lines[1:]).split("\n\n")
+    if len(groups) < len(unique):
+        raise RuntimeError("Aspell returned an incomplete response")
+    missing: dict[str, list[str]] = {}
+    for word, group in zip(unique, groups):
+        entries = group.splitlines()
+        if len(entries) != 1:
+            continue  # Do not guess offsets when Aspell splits a token.
+        match = re.match(r"^[&#] (\S+) \d+(?: \d+)?(?:: (.*))?$", entries[0])
+        if not match or match.group(1).casefold() != word.casefold():
+            continue
+        missing[word] = [suggestion.strip() for suggestion in (match.group(2) or "").split(",")
+                         if suggestion.strip()][:8]
     # Browser textarea offsets use UTF-16 code units, not Python code points.
     offsets = [0]
     for char in text:
         offsets.append(offsets[-1] + (2 if ord(char) > 0xFFFF else 1))
-    return [{"word": word, "start": offsets[start], "end": offsets[end]}
+    return [{"word": word, "start": offsets[start], "end": offsets[end], "suggestions": missing[word]}
             for word, start, end in words if word in missing]

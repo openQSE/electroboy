@@ -24,13 +24,14 @@ def test_prose_words_skip_latex_syntax_and_preserve_visible_arguments():
 def test_spellcheck_returns_utf16_ranges_and_never_invokes_shell(monkeypatch):
     monkeypatch.setattr(latex_spellcheck.shutil, "which", lambda name: "/usr/bin/aspell")
     def run(command, **kwargs):
-        assert command == ["/usr/bin/aspell", "list", "--lang=en", "--encoding=utf-8"]
+        assert command == ["/usr/bin/aspell", "-a", "--lang=en", "--encoding=utf-8"]
         assert "mispelled" in kwargs["input"] and "somekey" not in kwargs["input"]
         assert not kwargs.get("shell")
-        return SimpleNamespace(returncode=0, stdout="mispelled\n", stderr="")
+        return SimpleNamespace(returncode=0, stdout="@(#) Aspell\n*\n\n& mispelled 2 1: misspelled, dispelled\n\n", stderr="")
     monkeypatch.setattr(latex_spellcheck.subprocess, "run", run)
     result = latex_spellcheck.check_prose("😀 A mispelled \\cite{somekey}")
-    assert result == [{"word": "mispelled", "start": 5, "end": 14}]
+    assert result == [{"word": "mispelled", "start": 5, "end": 14,
+                       "suggestions": ["misspelled", "dispelled"]}]
 
 
 def test_missing_aspell_and_dictionary_errors_are_reported(monkeypatch):
@@ -49,3 +50,4 @@ def test_real_aspell_detects_prose_misspelling():
         pytest.skip("Aspell is unavailable")
     result = latex_spellcheck.check_prose("A mispelled phrase \\cite{nonsensecitation} $nonsensemath$.")
     assert [item["word"] for item in result] == ["mispelled"]
+    assert "misspelled" in result[0]["suggestions"]

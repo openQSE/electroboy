@@ -70,7 +70,8 @@ Report missing or unreadable files without discarding the editor buffer.
 Spell-check prose in the editor with Aspell and an English dictionary on the
 service machine. LaTeX commands, references, math, comments, and verbatim
 content are excluded. If Aspell or its dictionary is unavailable, the editor
-reports the issue and remains usable.
+reports the issue and remains usable. Right-click an underlined word to choose
+an Aspell suggestion from the editor menu.
 
 Attach a vertical Tools tab to the middle editor pane. It opens the shared
 resizable pane-tools shelf beside the source editor, using the File pane's

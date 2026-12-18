@@ -213,6 +213,45 @@ class ServiceTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_latex_context_menu_corrects_the_clicked_word(self) -> None:
+        source = (ROOT / "src/electroboy/modules/assets/latex.js").read_text()
+        script = r'''
+const assert=require("assert"), fs=require("fs");
+const text=fs.readFileSync(0,"utf8");
+const code=text.slice(text.indexOf('    const sourceMenu = el('),text.indexOf('    function highlight(line)'));
+eval(`(async () => {
+  function node(label="") { return {label,hidden:false,style:{},children:[],listeners:{},offsetHeight:80,
+    append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},
+    querySelector(){return this.children.find(item=>item.handler)||null},
+    addEventListener(name,fn){this.listeners[name]=fn},focus(){this.focused=true}} }
+  const el=(_tag,label)=>node(label), button=(label,handler)=>Object.assign(node(label),{handler});
+  const editorBody=node(); editorBody.getBoundingClientRect=()=>({left:0,top:0,width:400,height:300});
+  const source=node(); source.value="a mispelled word";
+  source.setRangeText=(replacement,start,end)=>{source.value=source.value.slice(0,start)+replacement+source.value.slice(end)};
+  let changed=0; source.dispatchEvent=()=>changed++;
+  const spellcheck={atPoint:()=>({start:2,end:11,word:"mispelled",text:"a mispelled word",suggestions:["misspelled"]})};
+  let shown=false, errorMessage=""; const showInPdf=()=>shown=true; const showError=e=>{errorMessage=e.message};
+  const Event=function(name){this.type=name};
+  const state={root:"/project",path:"main.tex"};
+  ${code}
+  source.listeners.contextmenu({preventDefault(){},clientX:30,clientY:20});
+  assert.equal(spellingActions.children[0].label,"misspelled");
+  assert.equal(sourceMenu.children[1].label,"Show in PDF");
+  await spellingActions.children[0].handler();
+  assert.equal(source.value,"a misspelled word"); assert.equal(changed,1); assert.ok(source.focused);
+  await showInPdfMenu.handler(); assert.ok(shown);
+  source.value="a mispelled word";
+  source.listeners.contextmenu({preventDefault(){},clientX:30,clientY:20});
+  state.path="other.tex";
+  await spellingActions.children[0].handler();
+  assert.equal(source.value,"a mispelled word"); assert.match(errorMessage,/changed/);
+})().catch(error=>{console.error(error);process.exitCode=1})`);
+'''
+        result = subprocess.run([shutil.which("node"), "-e", script], input=source,
+                                text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_latex_page_navigation_scrolls_only_pdf_container(self) -> None:
         source = (ROOT / "src/electroboy/modules/assets/latex.js").read_text()
         script = r'''

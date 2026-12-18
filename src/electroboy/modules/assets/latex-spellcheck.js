@@ -11,7 +11,7 @@
     content.className = "latex-spell-content";
     overlay.append(content);
     host.append(overlay, source);
-    let timer = null, version = 0, disposed = false;
+    let timer = null, version = 0, disposed = false, marks = [], checkedText = "";
 
     function sync() {
       const style = getComputedStyle(source);
@@ -25,6 +25,7 @@
 
     function render(text, words) {
       content.replaceChildren();
+      marks = []; checkedText = text;
       let offset = 0;
       for (const item of words) {
         if (!Number.isInteger(item.start) || !Number.isInteger(item.end) ||
@@ -34,6 +35,7 @@
         mark.className = "latex-spelling-error";
         mark.textContent = text.slice(item.start, item.end);
         content.append(mark);
+        marks.push({ ...item, element: mark });
         offset = item.end;
       }
       content.append(document.createTextNode(text.slice(offset) + "\n"));
@@ -61,7 +63,19 @@
     source.addEventListener("scroll", sync);
     const resize = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
     resize?.observe(source);
-    return { host, schedule, sync, dispose() {
+    function atPoint(x, y) {
+      if (source.value !== checkedText) return null;
+      for (const item of marks) {
+        for (const rect of item.element.getClientRects()) {
+          if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+            return { start: item.start, end: item.end, word: source.value.slice(item.start, item.end),
+              suggestions: Array.isArray(item.suggestions) ? item.suggestions : [], text: checkedText };
+          }
+        }
+      }
+      return null;
+    }
+    return { host, schedule, sync, atPoint, dispose() {
       disposed = true; version++; clearTimeout(timer); resize?.disconnect();
       source.removeEventListener("input", schedule); source.removeEventListener("scroll", sync);
     } };
