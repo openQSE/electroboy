@@ -1,0 +1,220 @@
+[33m93482713ea550ed84059d73276f7010aebe4d2da[m[33m ([m[1;36mHEAD -> [m[1;32mcreative-writing[m[33m)[m service: show splash per browser session
+[33ma3da78748b8d116ac2015f4923c733506c4ed199[m service: switch splash by workflow
+[33m34e07a190270b275ddca2a8e01163c8852ef1825[m service: move splash control first
+[33m1eb6cd372e39a97aa2f8693f9b4d3e12bf5e500a[m service: add splash toolbar control
+[33md20631fbf693f3b2a157f734564914ab8c228805[m service: add first-visit splash screen
+[33m5404b0536192936829041591b6fe783346deec92[m service: widen embedded document previews
+[33m13030b5597d0abc5f4a63708392f46cd4ae40d5d[m service: bind document panes to dedicated agents
+[33ma58a7215964e4c8f3d0f3ccadee48a9e233ca960[m service: render markdown inside details blocks
+[33m9b64c706fee5ba61af74b873475959f86f06f415[m service: pass slash commands through to Codex
+[33meb82ccced3a4721c23711767f30816fc37d839d6[m service: enable spellcheck in text panes
+[33m1c98bd6f7ed317b54f7309417112a663febeb685[m service: fix existing project picker selection
+[33m1f8a759e37915514b71f1ed7f2247c1fa0c39560[m service: activate projects from picker selections
+[33m612ce2f59dd8db0238ec5daf7c5720e581f21341[m service: allow selecting projects in new picker
+[33m13523d21a892a3ba0aa503deeb29d7b4716283ac[m[33m ([m[1;31morigin/creative-writing[m[33m)[m service: sync terminal fit with PTY resize
+[33m4344592d855f77245728f234ee4f2b69e2f0270b[m creative: add corkboard agent API
+[33m28f15176a1dbc145e3cd764405cf20c8c3ceccac[m service: remove corkboard save bubble
+[33ma65c0c1fb037dc98c0ae0f296f4ef57ee618c2d9[m service: highlight corkboard card selection
+[33m4569e9e690212df92c5a4241ba3310de0c978778[m service: add corkboard card sizing
+[33ma74051282d9f52ca0aeceea0bbf746c16aa8f712[m service: restore creative pane resizing
+[33mefa90f4511212fe2f5194d294b51e34723c7de2f[m service: clarify corkboard grid drops
+[33me371422fbe748f35a5bb0344d5c58cc107b93edb[m service: refine creative corkboard boards
+[33m6365428bc5bcc01c812b054bd1912596f05e1eb4[m service: keep artifact mode switches dark
+[33ma4908d1a534f205c3540d85ea89acc4eaac1a504[m service: flatten markdown edit panes
+[33m9b71924469d691d878a44820698cd851a2d422df[m service: stabilize creative editing panes
+[33m26555e47840a20155e077fde50fdeda2f12d1b6c[m service: add creative binder entry editing
+[33m441bab4d6af2f9751c1bb4757e4bd2a6f63279fe[m service: indent creative binder rows
+[33me4fc80d34b07487eac157e4058b90af6328844af[m service: streamline creative binder editing
+[33m693a624eead7dff67eb4e7e915fd28c2345246ab[m service: isolate workflow project contexts
+[33m3986989860f9912cef5f6cf13ba75310b6f55c7a[m service: add new project folder selection
+[33m04aedc1d98f323ea4ee8044304ab59d001d1130e[m service: add creative binder icons
+[33m5fa9fc93c2dec1e7776ebe82ab08762380587f7c[m service: collapse creative binder folders
+[33md748333037337971ec48a75353c221bac24d3905[m service: add creative project close action
+[33m839d3f5ffa651bfbbcd2a0532f71ed3e948d96ca[m service: hide collapsed stage action lists
+[33mdf0f58204b266e1cff558f2fd9265a542fb19eb0[m service: collapse creative project actions
+[33m68323c6ec916dc870cfc27246eb8965923ac5e59[m service: refine creative binder navigation
+[33m1408cef00eaf46379e70fcccadda62ff1695aee0[m service: add creative writing workspace
+[33m9e16f0297075cb14e2b6ae82f04860299dc8c812[m[33m ([m[1;31morigin/main[m[33m, [m[1;32mmain[m[33m)[m service: fit terminal output to pane width
+[33md6ea2bf764acf0973a6b63728ea4f2120502072d[m artifacts: render requirement records as tables
+[33m916d7f50c142ecc2401a4689f4dc53596bf882a7[m artifacts: clean structured Markdown headings
+[33mcd037bf47417866b82af4eb74162203c46a6e450[m service: reduce workflow pane bottom gap
+[33m1ea9e6781d8249b70513e4133d4adca8d25122d3[m service: tighten GUI top pane spacing
+[33m4fae5cde6dcb0373fbaa9bc4c3cf912214f37bd3[m service: scope GUI scratchpad by session
+[33mb0365c52644a32a0c587a6d73c9475e914176d68[m service: fit Mermaid popouts to the window
+[33m767c479aae5b19fd0a9a0862d2c9136797e0434b[m service: add artifact edit mode
+[33m5fa05ad8b59e2b53a4204f1207f3ea4c5447d03d[m service: refine GUI workflow controls
+[33m2c3967f52c27fe281897afba8e1862be331f4260[m service: improve PDF bullet formatting
+[33m92c4f35a22e4ad2c87c4a17a87d73cd4dc180a19[m service: start custom documentation targets
+[33m96ee963b307f16d416714e37867299f554a599a7[m service: avoid stale activated CLI for agents
+[33m8e9b9daca53b89711c08291ae8f87c9e198ecb3a[m service: export documents as DOCX and PDF
+[33mfedbc65d214c462b4f798df7982a97a3ad5bedca[m artifacts: split requirement tables during import
+[33mcfd1dbc46f310bb5ea65251bf4972d6347ecca67[m artifacts: wire structured authoring documents
+[33mafc0dbc3fc77fd5e879fe8e6a6d66ccc393b0941[m service: export session output as markdown
+[33m801878793989dc6314d388433733fcf8583a9d91[m service: reuse project file picker for links
+[33mfe0723bb7f8d046919dc28c1e0306854469d8e2f[m agents: shorten authoring resume prompts
+[33me824ac32cd090ba726ee8df4e3ef72f3b2487f67[m artifacts: add markdown artifact import
+[33m0e9033f80ae4d30b8a8f8e4b0b41f3a4e77e4729[m artifacts: add structured artifact renderer
+[33m1b4865d00fb05bfe978a561ac7ff082820043670[m service: resolve feature artifact previews
+[33m2c78ce81fdacb47d21d9e6aabf5e2c5fcb0dd6e7[m service: isolate browser tab contexts
+[33me2a743292c9f1cb5baf94a5026faf86ba0d16692[m service: add per-pane font controls
+[33m13630881448f9a1f5067b801fdc4a89362b1611e[m service: send escape from agent input
+[33mbefb3a42bdc3ca6af74d0643d79ce36f8da1d620[m service: add shell pane controls
+[33mc314741f098bdf817d92a04cf1457023cfe8c730[m service: add project recovery shell
+[33m2ae085e2d26d730b769b0fb06eebaf257eef1934[m service: allow work items during active agents
+[33mb221e66102ad5e24c535b1479c12c8a818c725d9[m service: keep file browser tree expanded
+[33m8777cf28a4b3dbf4f09fcacf8db669b823934939[m service: add popout file browser
+[33me20ed1843405ed981507cc7b93049332a2096f64[m service: seed selected documents
+[33mca8fab049ac5db82dfcf4359804df247536e1d80[m service: keep document targets selectable
+[33m3528f41d65611dd08be8605154d3aedd036f19da[m service: add browser service controls
+[33m4ae03c046b96876e9a2f5be2958665256aa698eb[m service: simplify design review actions
+[33m5920b4a8c33416b6217c1545eae30858219e8c7b[m service: drive artifact previews from stages
+[33mfe36727fd04c927b88ab877ffcf568e69ed1bd28[m service: tighten input pane header
+[33m92615eb50fb98792f72598ebc044041c501296ae[m service: use graphic workflow arrows
+[33md5dff2a03c9e700df5d9baf7d99b8235ccccb47e[m service: show reversible workflow stages
+[33mc138c4273cc6e19da552a15382f98ef341ba9623[m service: refine agent toolbar controls
+[33m3616599e5309244842d42720b1f4c2467c83e347[m service: move agent input controls
+[33mfb11a5ee2989b711b0dcf42f2f8b1dd73d6e2723[m service: pass terminal selection keys
+[33mb60f00e99890b64260eefaed462d949b56db3394[m[33m ([m[1;31morigin/gui[m[33m)[m Fix Mermaid diagram popup opening
+[33m1675b89e3d846ee72afcaa767012b3457509c5ea[m Make input controls horizontally resizable
+[33md5d15ac512be35a5d74cefd5b86ef27d745dc33d[m Add Mermaid diagram popout zoom
+[33m44193a2919ce62982681eeab33a32bde10e28014[m Use terminal palette for document previews
+[33mad1b9187df17a22415d345517fab50120e7e03bd[m Add document preview zoom controls
+[33m3f060b4842d11ed14fc8f6b61e84a10cb6808489[m Render rich markdown documents
+[33m8c539bb20e8e2ae8327476469335480323222c0d[m Keep document preview selected
+[33mc8789d489c6b4ac88262f7a77f3c49e023f34def[m Add project runtime refresh command
+[33m7bc2c193d18920730b94731d2febcaea182d6783[m Tame documentation sidecar and preview targets
+[33m4d637a1b8f9f055c2aa60ccc9405fabb8db78b5a[m Add later workflow stage menus
+[33mbba7853877070d28ef4310b63d5bbb086938a328[m Show active feature in connection badge
+[33ma1ad0051c9aa31a8990476357d1b6993ba745486[m Branch feature work across nested repos
+[33mf3f30dcebf4a023e57ccf50489687916506e8c8e[m Restructure project work item menu
+[33m7420627666aa100e043c4ea0866399105b241671[m Add GUI work item contexts
+[33mb76f2f97a9202e12cfbfce575aeb56694096b6cf[m Add popout panes and live artifact events
+[33mcc673fe04d075e82e3b38a5e2e32d92f84565035[m Add live requirements preview pane
+[33m57d962c197795c0b5ab8f6af1920045cc4beebbf[m Fix terminal font inheritance and input resizing
+[33m54f6e1b5ee6ad5a8d14044b3cd9cc31ef031c2c4[m Add document targets and UI font controls
+[33m1ebde24b15bf485616a853bbb09a9db2cc9189a6[m Add GUI sidecar sessions and meta-project controls
+[33m44db2a93a8ef3778196e22dc9d4081788dd54686[m Initialize GUI stage from project state
+[33me723ca4974e8015ba3dc2226fa0510a479eeb788[m Fold approval actions into GUI stages
+[33m12299d8c63a3f343eda54dbca004be92af204ff5[m Align terminal identity and input font controls
+[33m40915dfc2d719a733106f67df2758e0213809ba0[m Make GUI panes resizable
+[33m48c0542d13574413e559868f6a2f397cbe780598[m Clean up GUI agent sessions on service close
+[33m3bc57dfe8df0fde181b3b60e7ed284f6afefe80c[m Add interactive design review controls
+[33m1f1a9d87262b291c4bb119d7a984d69b404f51e9[m Add design review completion and terminal controls
+[33mf7db9b359db92aa1faf8c0c00ce9aa9900f33f06[m Show progress pane for noninteractive stages
+[33m50b55b9ebd0188a6b9222d8a9029c911a02eb7c4[m Add design review stop control
+[33m3425d261d402aefe864de39092a3f4a5cfa65679[m Add GUI controls for design stages
+[33md59dffb321241ea047814faec7c671e2867639bb[m Rename requirements skip action to complete
+[33m97525aabe2a1b2edc5de1d922ab2cb310230cc2d[m Persist GUI browser contexts across refresh
+[33m2f098544a072995829d18a30188cc1c64970cdc4[m Allow approving skipped requirements in GUI
+[33m78f8399cdb65392f3e50095212314088a3878a77[m Fix requirements approval checkpoint behavior
+[33m1dbe5948ba840934c6a253e21a80853d6040ffc2[m Make approval stages checkpoint-only
+[33md8ede7055d0c1909170e6c828a65c0c6cffa1f48[m Add workflow stage hover descriptions
+[33m047678114045232eecca3c04b891ae8c49946aca[m Place code approval after code stage
+[33maa0a682e9a52a478137830e51e2657be2431ce83[m Distinguish available workflow stages
+[33mff2896d757d2774896fece20d461ddff43df9d90[m Enable jumping to workflow stages
+[33mf97a228d02670a317e5641a78b2e0bcf87ea4627[m Clear terminal after skipping requirements
+[33m30d5153f7078feb2d92842a69a2563557584d576[m Restrict requirements actions after stage exit
+[33mcda820abbbd3e68e7140a3cd3fe7b0568ced22f9[m Warn before skipping unfinished requirements
+[33mfef8ecc56c7c2f2fec56e029c9ca661f3dfb5977[m Disable requirements actions before start
+[33mb7f71d8f142a921348dc4b186745a9483b019e69[m Add requirements menu workflow actions
+[33mb981cb9274cdab8df53a8f13921bf690706406c7[m Clear GUI terminal on project deactivation
+[33m0c117cfa2e83a26b761797e2aedad11c89a7f241[m Terminate requirements agent on project deactivation
+[33m45673cac54cd9497763261e9a945ee6103bed118[m Disable project open create while active
+[33m842b087bbfe063595721edd530cdf761021490e7[m Position GUI stage menus under selected stage
+[33m8af96be711c840f90b5855bf79219cdaca04d70d[m Fix GUI stage menu layering
+[33ma64a42fba3b070d7829fe1abd07c65a20384d6cd[m Fix GUI agent message submission
+[33m320c304ce156881f826c3439c2754296ed00a0ee[m Send Escape for GUI agent interrupt
+[33m5dead002c3173ea2f518edd2673f1355a743276b[m Fix GUI terminal input controls
+[33m776ac40e87b69b9a0f04062b4a510946f6bde277[m Render GUI agent output with xterm
+[33md28b4d1593e71b63cdb17e800956d38d36f1a612[m Clean GUI agent terminal output
+[33m739f343ecd048dcbe05d885e7fa702183802b5d9[m Add context-scoped GUI project activation
+[33m6f615c22105d6b18c4b13b8f8354679df04266e4[m Add local GUI service link
+[33m55335c0f35874e8425b8a9a6c60fb5abe7ac2b1a[m design: Add feature requests
+[33m8c68e5982ab85e17b74ebcc1a65c02806dd848ab[m workflow: simplify implementation recovery
+[33me706ee38959d87a1da6037ba91777d2eb948e41f[m workflow: align stage names with commands
+[33mbe784ed432d3967466ef6cd4995fa7aac4200777[m[33m ([m[1;32mbug-fix[m[33m)[m workflow: add interactive agent sessions
+[33ma9ff6b10418a0bb1f87556132e78d256f14d7bf8[m bug: add issue-driven fix workflow
+[33m46ce37525b0312e5c93c3418968a2823cd23e905[m commit: relax phase commit message gate
+[33me1b4b93c0679484a866613b6b97d4b585708ed8f[m review: add blockers-only continuation policy
+[33mfbd64982fbb4b61c74ad2675664d33a399707214[m validation: move test review into validation
+[33m49398bfacca279d41b4f0ec6e3666a536b97bd06[m progress: surface review issue milestones
+[33m96f427e0fea541fa094a5eb9533ebfc0b0be148b[m code: add visible review attempt reports
+[33m909e45606908c676ff1910ae18043c6a6a155501[m code: add expert phase selection
+[33mf8aadbf462f937df0172f74ea18dfad8c2c77559[m code: add review-only instructions
+[33mf0d1795ad52f6bb76424c2c2b3cb2b328e2165db[m code-review: repair invalid review output
+[33md9274e05e3dbc9c4ead94382413518bc6504f17e[m code-review: track review ids
+[33m78e469c21abc855417a9775d90680ce8c82f2ce9[m code-review: accept commit and codebase targets
+[33m9f1eadc8e166ff63ea58d6f992ff36671f4b53f0[m code: add interactive coding mode
+[33m771a646520a349acebcf518f8a045b2512f1166c[m code-review: continue range fix rebases
+[33mc25f03c6ff7f885ae8e25d3b678086753ad6fba1[m code-review: resume interrupted range fixes
+[33m8001ce0e94f954041c9f825bb1aa1f2390d69b81[m runtime: remove agent progress timeouts
+[33m5086051e7529deadd8b8593922d1a95f3f1dbd3e[m code: add follow-up range fixes
+[33m6e8de525524f1d96d0da9778afcb8eca248369b7[m code: add range review command
+[33mfad238024af6fd916a54e924fe31766e5ad496f5[m code: enforce phase commit boundaries
+[33m76f056369714b186f3298865a8d871247b050dde[m code: delegate phase commits to coding agent
+[33m0ecaa2be88f33396ee05da4575e70d99f242e56c[m code: make phase paths optional
+[33me15e4be2b785d4bb94199992bb0648955f2aafd6[m feature: guard mutating agents on feature branch
+[33m09b8f42a5ac69ae0d837439121162bb6205ee892[m code: bound phase review retries
+[33m5a9db3f339c0e6fb0e706b733eec274b6f07cf2b[m status: show stage commands
+[33mec16be7382e50a6aa0528bb6ec2080b4767829b2[m planning: make traceability advisory
+[33mbab21a31e8d4e0dc1b655eccfa394df90b492158[m workflow: reset gates for forced commands
+[33m29622d6de982339eb0f3f79c172138046f1ff72b[m activation: require active project shell
+[33m3aeb09063f7b0d0f3e40be8920a0a81a1cfd62cc[m snapshots: preserve approval history
+[33me8b9452286feb42de39ee2a90c08e5ab32ed41a8[m approval: allow forced stage approvals
+[33m244d4bc410c17caac0a32f0b9aafe776d74e4eee[m review: enforce structured agent output
+[33m753396dad501918ac18a8e1a661ad046e182c8d3[m progress: add live monitor command
+[33m1c05fb180178efa9c462ff44f1cdd5b563fc56ba[m runtime: monitor agent progress files
+[33m3e659fd95f8f628965dbf4877c0fdb6078928097[m design-review: handle narrative findings
+[33me95157d88c350b905bc43f00183dbe6ea3d7dd2d[m design-review: coordinate design updates
+[33m6512ddb9f0f01a6b7edb86a10533c7baff2a0332[m feature workflow: scope artifacts by feature name
+[33md75956b8d45562c4dde1b1b2c5fb9c8c8cf1b068[m runtime: preserve terminal color hints
+[33m4f8c1bde32076c8f720ec9aecee93e3a0d2fc631[m workflow: allow untracked feature branch files
+[33m3b72e9425ce1195d744ee12ff91f65668bb3b88c[m workflow: accept named feature branches
+[33m9bb5adfcbf5f867e7819cdb51738700447381a53[m workflow: add meta-project targets
+[33mca54037ea1ea23297d675e8d20d8c488dffb4341[m workflow: add test plan gate
+[33m656c54bc794bfbd3efca95646ee962c711c8e790[m workflow: add feature intake
+[33m864deb1d5cf2df6dc492efdbc7eb8cae6c58d445[m workflow: attach authoring session ids
+[33mf27567aa116475aa0914e8c4b869c97df32022e0[m workflow: resume authoring sessions
+[33mb2e5b13907409e022131e321caba50940b450351[m cli: isolate generated helper scripts
+[33m00a56aafb2d9fea8fa969e53394a6cc3bf5c94b3[m workflow: scope authoring prompts
+[33mb6028df66b4f0c01fe40760794b3fa9a0e5a4c73[m cli: add bash tab completion
+[33m87d0e62c0880ff24672c0ec244a010a9d10dccd5[m docs: update approval handoff flow
+[33meb4fcc347dc3549fd0f8922f265eb204ff7b24ca[m workflow: add approval handoff artifacts
+[33m8b500c2673b7dedf776f6cd810c902d2c0633e35[m docs: describe design-review artifacts
+[33m65b5e28cea48b6c99931b3da942fbd99f88c4f1c[m design-review: write review summaries
+[33mc4c879b1858cdcc468f0ef0ddb1e187751f644e4[m runtime: capture agent change reports
+[33maa72496083fc2743111b92ba23c1ad8415988faf[m runtime: add interactive Codex authoring
+[33m601ce449e46fafb555e0f0554c7d50fa87088b04[m project: restore activation prompt
+[33mb23e10420d1755e9c7aee970c38e3518edc4e2a5[m cli: report next pipeline stage
+[33md20d0d3f2fdc0d9abc595494f939d514ade36ce7[m cli: narrow public command surface
+[33mb63872e932a33335861067ca252d559fe0c98513[m project: rename tool to ElectroBoy
+[33mf5d3074e643870c49b782c5a0ce5d7ca7fad4798[m docs: describe ElectroBoy code workflow
+[33m661157a174568d20179c84e561d6dee682830578[m pipeline: automate code phase commits
+[33med14bb4fe21159d192c6bf038641785d15ba50f9[m docs: update implementation artifact
+[33m104d57a37d3a9cc593070fd79167552897f28921[m phase 11: reopen stages from public commands
+[33maee0a71fd9ed306e695aff424b7ce778189c76f3[m phase 8: add implementation workflow commands
+[33mb0075a024f2bc3f5eefcfe14a7ec2b24390c78fd[m phase 6: add authoring stage commands
+[33mad7a417096b02accdc23dce160deaa93cc0c72eb[m phase 2: split shared and local state
+[33mb0e9fe644974a2999ab7eda5515bb602b554f8f6[m phase 0: add project environment entrypoints
+[33m440b74ad381f64b83d26762d94ab4da5f7794870[m docs: define activated workflow
+[33m8957f3ba2be63adc4ee1957fb6b8c5a33cc4f5ff[m phase 12: add resume reporting
+[33m44fb676bd85c3501521a458ab36fe30a7f93c667[m phase 11: implement change control
+[33m4e94c79298fee28f2a36b22e3c9022e37026047a[m phase 10: add documentation review
+[33m1acdd927f2ace34a230ec9ab540cbcb8db067bd1[m phase 9: add validation testing
+[33m4719b9efdddf9bef4a9e6c537c4219e78ff3e6aa[m phase 8: add phase implementation loop
+[33m99e528efc9a73926715ef10c8e14d09c69f85032[m phase 7: enforce plan traceability
+[33mf9ce745065c60e8b3a42e2d7fab6063ec68fe4b3[m phase 6: implement design review loop
+[33m6031bce9e7cfd5f5f04bdf1a93998a4774070d95[m phase 5: implement CLI runtimes
+[33m8d86d416abad2c8553e2eb8eb1bd23c8e156e4c6[m phase 4: add runtime configuration
+[33m60faaed8d000754796f0b68737301964f24f9793[m phase 3: expand gate enforcement
+[33mf2031ba8ec875dd8471da273d84699ca1720a240[m phase 2: expand durable state store
+[33m20a393bd359475c66f08b9af7ec66b9129187b6b[m phase 1: add artifact templates
+[33m4474eb8fa877248e06005c01835f6d587a5a6373[m pipeline: align plan and tooling checks
+[33m363a278db32b01e9f4c46c7c693874ac82245468[m pipeline: add initial CLI foundation
+[33m27036d6fd169024e49b1d729b05f9a0ffab61ad5[m docs: define configurable runtime flow
+[33mb454e4fcb2644158c4bee69929e1f9bb39b58d70[m design: enforce ordered pipeline flow
+[33md4a3adac3b417589c4b634556730c36f507b4530[m docs: add pipeline implementation plan
+[33m580d790b73c5cc5647ef4450bb20743021de2308[m design: define requirements and validation gates
+[33m805b7c549909d30dd1f04c48a00b71bc48fad19e[m design: Format updates
+[33m2269264feb046a3b333f1f13569319c5a4c63b34[m license: add BSD 3-Clause license
+[33m060f44b54c4cacb7a439da9587301359e722ca43[m docs: add agent pipeline design
