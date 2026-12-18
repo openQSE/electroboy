@@ -228,7 +228,11 @@ def test_latex_folder_chevron_expands_and_collapses(tmp_path: Path) -> None:
              "src/electroboy/modules/assets/latex.js").read_text()
     pane_tools = (Path(__file__).resolve().parents[1] /
                   "src/electroboy/assets/service/js/core/pane-tools.js").read_text()
-    page = """<!doctype html><html><body><div id="host"></div><script>
+    latex_css = (Path(__file__).resolve().parents[1] /
+                 "src/electroboy/modules/assets/latex.css").read_text()
+    page = """<!doctype html><html><head><style>* {box-sizing:border-box}
+    #host {width:800px;height:700px} """ + latex_css + """</style></head>
+    <body><div id="host"></div><script>
 window.ElectroBoyFrontend = {registerModule() {}};
 window.open = (url) => {
   const channel = new URL(url, location.href).searchParams.get('selection_channel');
@@ -238,6 +242,7 @@ window.open = (url) => {
   })), 0);
   return window;
 };
+let latexDiagnostics = [];
 window.fetch = async (_url, options) => {
   const body = JSON.parse(options.body);
   let payload = {};
@@ -245,7 +250,7 @@ window.fetch = async (_url, options) => {
   if (body.action === 'open') payload = {root:'/project', candidates:['main.tex']};
   if (body.action === 'read') payload = {text:'Hello world', revision:'rev', encoding:'utf-8', line_ending:'\\n'};
   if (body.action === 'save') payload = {revision:'new-rev'};
-  if (body.action === 'compile') payload = {ok:false, log:'Compiler error details', diagnostics:[]};
+  if (body.action === 'compile') payload = {ok:false, log:'Compiler error details', diagnostics:latexDiagnostics};
   if (body.action === 'list') payload = {entries: body.path
     ? [{name:'intro.tex', path:'chapters/intro.tex', directory:false}]
     : [{name:'chapters', path:'chapters', directory:true},
@@ -295,6 +300,11 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
   shelf.querySelector('[aria-label="Close editor tools"]').click();
   document.querySelector('[aria-label="main.tex"]').click(); await pause(); await pause();
   const source = document.querySelector('.latex-source');
+  if (document.querySelector('.latex-editor-pane > .latex-status').textContent !== '') throw Error('redundant opened status');
+  const originalText = source.value;
+  source.value = 'x'.repeat(4000);
+  if (source.wrap !== 'soft' || source.scrollWidth > source.clientWidth || source.scrollHeight <= source.clientHeight || source.value.includes('\\n')) throw Error('soft wrap failed');
+  source.value = originalText;
   source.dispatchEvent(new KeyboardEvent('keydown', {key:'f', ctrlKey:true, bubbles:true, cancelable:true}));
   if (shelf.hidden || document.activeElement !== shelf.querySelector('input[type="search"]')) throw Error('find shortcut failed');
   const search = shelf.querySelector('input[type="search"]');
@@ -322,6 +332,13 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
   if (output.hidden || !output.textContent.includes('Compiler error details')) throw Error('failed build output hidden');
   outputToggle.click(); outputToggle.click();
   if (output.hidden || !output.textContent.includes('Compiler error details')) throw Error('output not retained');
+  const longSource = '% ' + 'longword '.repeat(1200) + '\\n\\\\badcommand\\n';
+  source.value = longSource;
+  source.dispatchEvent(new Event('input', {bubbles:true}));
+  latexDiagnostics = [{path:'main.tex', line:2, message:'Undefined control sequence'}];
+  [...document.querySelectorAll('button')].find(button => button.textContent === 'Compile').click();
+  await pause(); await pause();
+  if (source.value !== longSource || source.value.slice(source.selectionStart, source.selectionEnd) !== '\\\\badcommand' || source.scrollTop < source.clientHeight) throw Error('wrapped diagnostic navigation failed');
   document.body.dataset.result = 'passed';
 })().catch(error => {document.body.dataset.result = error.message;});
 </script></body></html>"""

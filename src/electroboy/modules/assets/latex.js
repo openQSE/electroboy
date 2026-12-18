@@ -27,11 +27,12 @@
     const treeBar = el("div", "", "latex-tree-toolbar");
     const treeHeader = el("div", "", "latex-tree-header");
     const projectName = el("div", "No project open", "latex-project-name");
-    const editorBar = el("div", "", "latex-toolbar");
+    const editorBar = el("div", "", "latex-toolbar latex-editor-toolbar");
     const previewBar = el("div", "", "latex-toolbar");
     const tree = el("div", "", "latex-tree-list");
     const source = el("textarea", "", "latex-source");
     source.spellcheck = false;
+    source.wrap = "soft";
     source.setAttribute("aria-label", "LaTeX source editor");
     const status = el("div", "Open a project to begin.", "latex-status");
     const dependencyStatus = el("div", "Checking LaTeX tools…", "latex-status");
@@ -212,7 +213,7 @@
         state.history.push(path); state.historyIndex = state.history.length - 1;
       }
       refreshTitle();
-      status.textContent = "Opened " + path;
+      status.textContent = "";
       await renderTree();
     }
     function markStale() {
@@ -498,8 +499,15 @@
       const index = Math.max(0, Math.min(lines.length - 1, line - 1));
       const offset = lines.slice(0, index).reduce((sum, value) => sum + value.length + 1, 0);
       source.focus(); source.setSelectionRange(offset, offset + lines[index].length);
-      const height = parseFloat(getComputedStyle(source).lineHeight) || state.font * 1.2;
-      source.scrollTop = Math.max(0, index * height - source.clientHeight / 2);
+      const measure = source.cloneNode(false);
+      Object.assign(measure.style, {
+        position: "absolute", visibility: "hidden", width: `${source.offsetWidth}px`,
+        height: "0", minHeight: "0",
+      });
+      measure.value = source.value.slice(0, offset);
+      source.after(measure);
+      source.scrollTop = Math.max(0, measure.scrollHeight - source.clientHeight / 2);
+      measure.remove();
     }
     async function gotoDiagnostic(diagnostic) { await openFile(diagnostic.path); if (state.path === diagnostic.path) highlight(diagnostic.line); }
     async function renderPdf() {

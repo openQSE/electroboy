@@ -46,6 +46,9 @@ Use the active pane colors for the source editor. A bottom Build output panel
 shows the compiler log and diagnostics. Its tab expands or collapses the panel,
 and a horizontal divider resizes it. Remember the panel's size and visibility.
 Open it automatically when compilation fails so diagnostics remain visible.
+Soft-wrap source lines without changing the saved text, and scroll to the
+highlighted source location using the wrapped layout. Use the standard pane
+toolbar style for the editor and PDF controls.
 Provide the applicable controls of the existing Markdown **source** editor,
 including save, font size, and find and replace, using shared mechanisms where
 practical. Markdown-specific rich formatting must not rewrite LaTeX source.

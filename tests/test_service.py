@@ -152,6 +152,8 @@ class ServiceTests(unittest.TestCase):
         self.assertIn('"pane-tools-toggle"', latex_script)
         self.assertIn("window.ElectroBoyPaneTools.create", latex_script)
         self.assertIn('tools.open("find")', latex_script)
+        self.assertIn('source.wrap = "soft"', latex_script)
+        self.assertNotIn('status.textContent = "Opened " + path', latex_script)
         self.assertIn('"latex-output-panel"', latex_script)
         self.assertIn('setOutputExpanded(true)', latex_script)
         self.assertIn('iconButton(`Rename ${entry.path}`', latex_script)
@@ -161,6 +163,8 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("var(--theme-accent-soft", latex_styles)
         self.assertIn(".latex-source", latex_styles)
         self.assertIn("background:var(--terminal, var(--theme-panel", latex_styles)
+        self.assertIn("white-space:pre-wrap", latex_styles)
+        self.assertIn(".latex-toolbar > button, .latex-toolbar > select", latex_styles)
         self.assertIn(".latex-icon-button:active", latex_styles)
         self.assertIn(".latex-tree-disclosure:active", latex_styles)
 
