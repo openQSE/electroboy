@@ -115,8 +115,10 @@ installation and upgrade instructions must cover the platform-specific TeX
 distribution and its packages. When the pane detects missing tools, it offers an
 install button. On supported Linux architectures, the service downloads and
 checksum-verifies a pinned TinyTeX runtime into its state directory, then
-installs SyncTeX, Biber, and common LaTeX packages there without administrator
+installs SyncTeX, Biber, IEEEtran, and common LaTeX packages there without administrator
 access. The pane reports failures and the download's time and storage cost.
+The editor's Packages tools install additional TeX Live packages into the
+shared managed runtime. Existing installations can add `ieeetran` there.
 The service and CLI look up managed tools before system tools; the CLI accepts
 the service state root as configuration. The optional CLI installer can still
 install system packages with apt. The installer must verify the tools and report

@@ -19,7 +19,7 @@ from .common import conflict, route
 from .latex_build import (check_tools, compile_project, current_pdf,
                           inverse_search, project_signature)
 from .latex_project import LatexProject
-from .latex_runtime import install_runtime, managed_bin
+from .latex_runtime import install_package, install_runtime, managed_bin
 
 
 def _action(request: RouteRequest) -> ServiceResponse:
@@ -28,14 +28,17 @@ def _action(request: RouteRequest) -> ServiceResponse:
         action = str(body.get("action") or "")
         tool_dir = managed_bin(request.config.state_root)
         if action == "check":
-            return JsonResponse({"tools": check_tools(tool_dir)})
+            return JsonResponse({"tools": check_tools(tool_dir),
+                                 "managed": (tool_dir / "tlmgr").is_file()})
         if action == "install":
             available = check_tools(tool_dir)
-            if all(available.values()):
+            if all(available.values()) and not body.get("managed"):
                 return JsonResponse({"status": "installed", "tools": available})
             result = install_runtime(request.config.state_root)
             result["tools"] = check_tools(tool_dir)
             return JsonResponse(result)
+        if action == "install-package":
+            return JsonResponse(install_package(request.config.state_root, str(body.get("package") or "")))
         project = LatexProject(str(body.get("root") or ""))
         path = str(body.get("path") or "")
         if action == "open":

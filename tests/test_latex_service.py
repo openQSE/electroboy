@@ -81,3 +81,18 @@ def test_gui_install_reports_failure(tmp_path):
         result = call(tmp_path, "install")
     assert result.status == 409
     assert result.payload["error"] == "download failed"
+
+
+def test_package_install_does_not_require_project(tmp_path):
+    with patch("electroboy.modules.latex.install_package", return_value={"status": "installed", "package": "ieeetran"}) as install:
+        result = call(tmp_path / "missing-project", "install-package", package="ieeetran")
+    install.assert_called_once_with(tmp_path / "missing-project", "ieeetran")
+    assert result.payload["status"] == "installed"
+
+
+def test_gui_can_install_managed_runtime_when_system_tools_exist(tmp_path):
+    with patch("electroboy.modules.latex.check_tools", return_value={"pdflatex": "/usr/bin/pdflatex"}), \
+         patch("electroboy.modules.latex.install_runtime", return_value={"status": "installed"}) as install:
+        result = call(tmp_path, "install", managed=True)
+    assert result.status == 200
+    install.assert_called_once_with(tmp_path)

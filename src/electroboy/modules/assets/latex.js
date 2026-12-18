@@ -179,6 +179,7 @@
     }
     async function checkDependencies() {
       const result = await api("check");
+      managedTools.hidden = Boolean(result.managed);
       const missing = Object.entries(result.tools).filter(([, value]) => !value).map(([name]) => name);
       installTools.hidden = missing.length === 0;
       installTools.disabled = false;
@@ -466,6 +467,39 @@
         Promise.resolve().then(handler).catch(showError);
       }, options);
     }
+    const packages = tools.addSection("packages", "Packages");
+    const packageName = input("TeX Live package name");
+    packageName.placeholder = "ieeetran";
+    const packageStatus = el("div", "", "pane-tool-status");
+    packageStatus.setAttribute("role", "status");
+    const managedTools = toolButton("Install managed LaTeX tools", async () => {
+      managedTools.disabled = true;
+      packageStatus.textContent = "Installing managed LaTeX tools; this may take a few minutes…";
+      try {
+        await api("install", { managed: true });
+        await checkDependencies();
+        packageStatus.textContent = "Managed LaTeX tools installed.";
+      } catch (error) { packageStatus.textContent = error.message || String(error); }
+      finally { managedTools.disabled = false; }
+    });
+    managedTools.hidden = true;
+    const packageInstall = toolButton("Install package", async () => {
+      const name = packageName.value.trim();
+      if (!name) { packageStatus.textContent = "Enter a TeX Live package name."; return; }
+      packageInstall.disabled = true;
+      packageStatus.textContent = "Checking and installing " + name + "…";
+      try {
+        const result = await api("install-package", { package: name });
+        packageStatus.textContent = result.status === "already_installed"
+          ? name + " is already installed."
+          : result.status === "not_found"
+            ? "Package " + name + " was not found in the TeX Live repository."
+            : name + " installed successfully.";
+      } catch (error) { packageStatus.textContent = error.message || String(error); }
+      finally { packageInstall.disabled = false; }
+    }, { primary: true });
+    packages.append(el("p", "Packages are shared across projects. Enter the TeX Live package name; it may differ from the .sty or .cls filename."),
+      managedTools, packageName, packageInstall, packageStatus);
     const search = input("Find in file", "search");
     const replace = input("Replace with");
     const matchCase = input("Match case", "checkbox");

@@ -149,6 +149,8 @@ class ServiceTests(unittest.TestCase):
         self.assertIn('"electroboy.latex.project:" + root', latex_script)
         self.assertIn('await currentProject() !== pickerRoot', latex_script)
         self.assertIn("Install LaTeX tools", latex_script)
+        self.assertIn('tools.addSection("packages", "Packages")', latex_script)
+        self.assertIn('api("install-package", { package: name })', latex_script)
         self.assertIn('popButton.setAttribute("aria-label", "Pop out LaTeX")', latex_script)
         self.assertIn('api("install")', latex_script)
         self.assertIn("latex-tree-entry", latex_script)

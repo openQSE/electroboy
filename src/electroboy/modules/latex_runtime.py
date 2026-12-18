@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tarfile
@@ -31,7 +33,6 @@ def install_runtime(state_root: str | Path) -> dict[str, object]:
     """Download and verify a private TinyTeX distribution without sudo."""
     if platform.system() != "Linux":
         raise RuntimeError("GUI tool installation currently supports Linux only")
-    import fcntl
     arch = platform.machine().lower()
     if arch == "arm64":
         arch = "aarch64"
@@ -43,6 +44,13 @@ def install_runtime(state_root: str | Path) -> dict[str, object]:
     filename = f"TinyTeX-1-linux-{name_arch}-{_RELEASE}.tar.xz"
     url = f"https://github.com/rstudio/tinytex-releases/releases/download/{_RELEASE}/{filename}"
     parent = Path(state_root) / "latex"
+    with _install_lock(parent):
+        return _install(parent, arch, url, expected)
+
+
+@contextmanager
+def _install_lock(parent: Path):
+    import fcntl
     parent.mkdir(parents=True, exist_ok=True)
     lock = os.open(parent / "install.lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     try:
@@ -50,9 +58,58 @@ def install_runtime(state_root: str | Path) -> dict[str, object]:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise RuntimeError("LaTeX tool installation is already running") from error
-        return _install(parent, arch, url, expected)
+        yield
     finally:
         os.close(lock)
+
+
+def _tlmgr(bin_dir: Path, *args: str) -> tuple[int, str]:
+    env = os.environ.copy()
+    env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+    try:
+        with tempfile.TemporaryFile(mode="w+t", encoding="utf-8", errors="replace") as output:
+            result = subprocess.run([str(bin_dir / "tlmgr"), *args], env=env,
+                                    stdout=output, stderr=subprocess.STDOUT,
+                                    text=True, timeout=600, check=False)
+            output.seek(0, os.SEEK_END)
+            size = output.tell()
+            output.seek(max(0, size - 4000))
+            return result.returncode, output.read()
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("TeX package operation timed out") from error
+
+
+def install_package(state_root: str | Path, name: str) -> dict[str, str]:
+    """Install one named package into the managed TeX runtime."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}", name):
+        raise ValueError("Enter a valid TeX Live package name")
+    if platform.system() != "Linux":
+        raise RuntimeError("Managed LaTeX package installation currently supports Linux only")
+    parent = Path(state_root) / "latex"
+    with _install_lock(parent):
+        target = parent / "tinytex"
+        bin_dir = managed_bin(state_root).absolute()
+        if target.is_symlink() or not (bin_dir / "tlmgr").is_file():
+            raise RuntimeError("Install the managed LaTeX tools first")
+        code, output = _tlmgr(bin_dir, "info", "--only-installed", "--data", "name", name)
+        if code == 0 and name in output.splitlines():
+            return {"status": "already_installed", "package": name}
+        if code == 0 or f"package {name} not locally!" not in output:
+            raise RuntimeError("Could not check installed TeX packages: " + output.strip())
+        code, output = _tlmgr(bin_dir, "info", "--data", "name", name)
+        if code:
+            if f"package {name} not found neither locally nor remote!" in output:
+                return {"status": "not_found", "package": name}
+            raise RuntimeError("Could not check the TeX package repository: " + output.strip())
+        if name not in output.splitlines():
+            raise RuntimeError("Could not confirm the requested package in the TeX repository")
+        code, output = _tlmgr(bin_dir, "install", name)
+        if code:
+            raise RuntimeError("TeX package installation failed: " + output.strip())
+        code, output = _tlmgr(bin_dir, "info", "--only-installed", "--data", "name", name)
+        if code or name not in output.splitlines():
+            raise RuntimeError("TeX package installation could not be verified: " + output.strip())
+        return {"status": "installed", "package": name}
 
 
 def _install(parent: Path, arch: str, url: str, expected: str) -> dict[str, object]:
@@ -97,7 +154,7 @@ def _install(parent: Path, arch: str, url: str, expected: str) -> dict[str, obje
         env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
         result = subprocess.run([str(bin_dir / "tlmgr"), "install", "synctex", "biber",
                                  "collection-latexrecommended", "collection-latexextra",
-                                 "collection-fontsrecommended", "collection-bibtexextra"],
+                                 "collection-fontsrecommended", "collection-bibtexextra", "ieeetran"],
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, timeout=600, check=False)
         if result.returncode:
