@@ -133,6 +133,15 @@
     const state = { root: "", path: "", revision: "", original: "", encoding: "utf-8", lineEnding: "\n", build: "",
       expanded: new Set([""]), selectedDir: "", font: 14, scale: 1.2,
       history: [], historyIndex: -1, pdf: null, stale: false, generation: 0 };
+    let attachedRoot = "";
+    let pickerRoot = "";
+    const projectKey = (root) => "electroboy.latex.project:" + root;
+    async function currentProject() {
+      const response = await fetch(contextUrl("/api/project"), { cache: "no-store" });
+      const project = await response.json();
+      if (!response.ok) throw new Error(project.error || "Could not load the active project");
+      return project.active_project_root || project.activation_root || "";
+    }
     const imageTypes = /\.(png|jpe?g|gif|webp|svg|bmp|tiff?)$/i;
     function icon(name) {
       const node = el("span", "", "latex-tree-icon");
@@ -288,8 +297,8 @@
       await addDirectory("", tree, 0);
       if (!tree.childElementCount) tree.append(el("div", "This project is empty.", "latex-tree-empty"));
     }
-    async function setProject(root) {
-      if (!await canLeave()) return;
+    async function setProject(root, leaveConfirmed = false) {
+      if (!leaveConfirmed && !await canLeave()) return;
       const result = await api("open", { root });
       state.root = result.root; state.path = ""; state.original = ""; state.revision = "";
       projectName.textContent = state.root.split(/[\\/]/).filter(Boolean).pop() || state.root;
@@ -297,7 +306,7 @@
       state.expanded = new Set([""]); state.selectedDir = ""; state.build = "";
       state.history = []; state.historyIndex = -1;
       source.value = ""; source.disabled = true; pages.replaceChildren(); refreshTitle();
-      localStorage.setItem("electroboy.latex.project", state.root);
+      if (attachedRoot) localStorage.setItem(projectKey(attachedRoot), state.root);
       try {
         const sizes = JSON.parse(localStorage.getItem("electroboy.latex.widths:" + state.root) || "null");
         if (sizes && sizes.length === 2) {
@@ -357,16 +366,30 @@
     });
     let projectPicker = null;
     const selectionChannel = "latex-" + Math.random().toString(36).slice(2);
-    window.addEventListener("message", (event) => {
+    window.addEventListener("message", async (event) => {
       if (event.origin !== window.location.origin || event.source !== projectPicker ||
           event.data?.type !== "electroboy-file-browser-select" ||
           event.data?.selection_channel !== selectionChannel) return;
-      setProject(event.data.path).catch(showError);
+      try {
+        if (!pickerRoot || await currentProject() !== pickerRoot) throw new Error("The attached project changed. Open the LaTeX project picker again.");
+        if (attachedRoot !== pickerRoot) {
+          if (!await canLeave()) return;
+          attachedRoot = pickerRoot;
+          await setProject(event.data.path, true);
+          return;
+        }
+        await setProject(event.data.path);
+      } catch (error) { showError(error); }
     });
-    const openProject = button("Open project", () => {
-      const params = new URLSearchParams({ mode: "project", path: state.root || ".", selection_channel: selectionChannel });
-      projectPicker = window.open("/file-browser?" + params, "electroboy-latex-browser", "popup=yes,width=980,height=720,resizable=yes");
+    const openProject = button("Open project", async () => {
+      projectPicker = window.open("", "electroboy-latex-browser", "popup=yes,width=980,height=720,resizable=yes");
       if (!projectPicker) throw new Error("Project browser was blocked by the browser.");
+      try {
+        pickerRoot = await currentProject();
+        if (!pickerRoot) throw new Error("Attach an ElectroBoy project first.");
+        const params = new URLSearchParams({ mode: "project", path: pickerRoot, selection_channel: selectionChannel });
+        projectPicker.location.replace("/file-browser?" + params);
+      } catch (error) { projectPicker.close(); throw error; }
     });
     openProject.className = "latex-open-project";
     openProject.prepend(icon("folder-open"));
@@ -663,19 +686,48 @@
     setOutputHeight(outputHeight, false);
     state.font = Number(localStorage.getItem("electroboy.latex.font")) || 14; font(0);
     checkDependencies().catch((error) => { dependencyStatus.textContent = "Tool check failed: " + (error.message || String(error)); });
-    const previousProject = localStorage.getItem("electroboy.latex.project");
-    if (previousProject) {
-      setProject(previousProject).then(async () => {
+    currentProject().then(async (root) => {
+      attachedRoot = root;
+      const previousProject = root && localStorage.getItem(projectKey(root));
+      if (previousProject && await currentProject() === root) {
+        await setProject(previousProject);
         if (!restorePoppedFile) return;
         const saved = sessionStorage.getItem("electroboy.latex.popout");
         sessionStorage.removeItem("electroboy.latex.popout");
         if (!saved) return;
         const target = JSON.parse(saved);
         if (target.root === state.root && target.path) await openFile(target.path);
-      }).catch(showError);
+      }
+    }).catch(showError);
+    let syncingProject = false;
+    async function syncProject() {
+      if (syncingProject) return;
+      syncingProject = true;
+      try {
+        const root = await currentProject();
+        if (root === attachedRoot) return;
+        if (!await canLeave()) return;
+        if (await currentProject() !== root) return;
+        attachedRoot = root;
+        const previous = root && localStorage.getItem(projectKey(root));
+        if (previous) {
+          await setProject(previous, true);
+        } else {
+          state.root = ""; state.path = ""; state.original = ""; state.revision = "";
+          state.build = ""; state.pdf = null; state.history = []; state.historyIndex = -1;
+          source.value = ""; source.disabled = true; pages.replaceChildren();
+          main.replaceChildren(); download.hidden = true;
+          projectName.textContent = "No project open"; projectName.title = "";
+          buildStatus.textContent = "No PDF compiled.";
+          status.textContent = root ? "Open a project to begin." : "Attach an ElectroBoy project first.";
+          refreshTitle(); await renderTree();
+        }
+      } catch (error) { showError(error); }
+      finally { syncingProject = false; }
     }
+    window.addEventListener("focus", syncProject);
     window.addEventListener("beforeunload", (event) => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
-    return { dispose() { workspace.remove(); } };
+    return { dispose() { window.removeEventListener("focus", syncProject); workspace.remove(); } };
   }
   window.ElectroBoyLatexPane = { mount };
   window.ElectroBoyFrontend.registerModule({ id: "latex", label: "LaTeX", panes: [{ id: "latex", label: "LaTeX", instance: true, restorable: true }], actions: {} });

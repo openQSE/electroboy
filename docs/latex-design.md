@@ -19,13 +19,16 @@ collaboration, and forward search are outside this scope.
 ## Workspace and interaction
 
 The LaTeX tab offers an Open Project action using the existing directory
-selection mechanism. A project is a directory with a user-selected main `.tex`
+selection mechanism. Attach an ElectroBoy project first; the directory picker
+starts at its root. A LaTeX project is a directory with a user-selected main `.tex`
 file. Detect likely main files from `\\documentclass` and suggest a choice;
 ask the user to choose when the selection is ambiguous or detection fails.
 Allow the main file to be changed without reopening the project.
 Remember this choice and pane widths in browser local storage under a LaTeX
-namespace, keyed by project identity. The last project is restored in the same
-browser. Reopening a missing project gives a useful error.
+namespace, keyed by project identity. The last LaTeX project is remembered
+separately for each attached ElectroBoy project in the same browser. Reopening
+a missing project gives a useful error. The picker may navigate outside its
+initial directory.
 
 The tree displays directories and files, expands directories on demand, and
 supports creating files and directories, renaming, and deleting entries. An
