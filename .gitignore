@@ -9,6 +9,5 @@ dist/
 venv/
 .agent-pipeline/
 
-# ElectroBoy local runtime state
-.electroboy/local/
-.electroboy/shared/runs/*/progress/
+# ElectroBoy project state
+/.electroboy/
