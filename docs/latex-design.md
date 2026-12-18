@@ -91,6 +91,9 @@ applies when the PDF pane has focus. The preview background follows the pane
 theme while PDF pages remain white.
 The LaTeX title bar provides the standard pop-out action. Before opening the
 separate window, resolve unsaved edits and restore the selected file there.
+When it is the only pane, the shared workspace replaces it with an empty pane
+and keeps its selector available. Closing the window restores LaTeX if the
+space is still empty. Split workspaces retain their standard pop-out behavior.
 
 Double-clicking an image in the tree opens it in the default image viewer on
 the machine running the ElectroBoy service. Launch the system's default file

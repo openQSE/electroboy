@@ -142,7 +142,7 @@ class ServiceTests(unittest.TestCase):
         pane = read_service_text_asset("pane-window.html")
         self.assertIn('PANE_KIND === "latex"', pane)
         self.assertIn("ElectroBoyLatexPane.mount", pane)
-        self.assertIn('restorePoppedFile: params.get("popped") === "1"', pane)
+        self.assertIn('restorePoppedFile: true', pane)
         latex_script = read_service_text_asset("js/modules/latex.js", modules)
         self.assertIn("Install LaTeX tools", latex_script)
         self.assertIn('popButton.setAttribute("aria-label", "Pop out LaTeX")', latex_script)
@@ -2791,9 +2791,11 @@ eval(`${code}
         self.assertIn("setPanePoppedOut(kind, true, popoutOptions.leafId);", runtime)
         self.assertIn("function workflowPanePopoutMode(kind", runtime)
         self.assertIn(
-            'if (workflowPanePopoutMode(kind) === "mirror")',
+            'if (popoutMode === "mirror")',
             runtime,
         )
+        self.assertIn('if (leafId && (', runtime)
+        self.assertIn('poppedOut && paneLayoutLeaves().length === 1', runtime)
         self.assertIn(
             "popoutOptions.leafId ? false : hasPoppedPaneKind(kind)",
             runtime,

@@ -323,6 +323,7 @@
     let projectShellRunning = false;
     const poppedPanes = new Set();
     const poppedPaneLeafIds = new Set();
+    const replacedPoppedPaneLeafIds = new Set();
     const poppedPaneWindows = new Map();
     const pendingArtifactSaves = new Map();
     let slashCommandMode = false;
@@ -3240,6 +3241,7 @@
       if (previousKind === kind) {
         return;
       }
+      replacedPoppedPaneLeafIds.delete(id);
       const existingSingleton = SINGLETON_PANE_LAYOUT_KINDS.has(kind)
         ? paneLayoutLeafByKind(kind)
         : null;
@@ -6256,7 +6258,23 @@
     }
 
     function setPanePoppedOut(kind, poppedOut, leafId = "") {
-      if (workflowPanePopoutMode(kind) === "mirror") {
+      const popoutMode = workflowPanePopoutMode(kind);
+      if (popoutMode === "mirror") {
+        scheduleFitTerminal();
+        return;
+      }
+      if (leafId && (
+        (poppedOut && paneLayoutLeaves().length === 1) ||
+        (!poppedOut && replacedPoppedPaneLeafIds.has(leafId))
+      )) {
+        const leaf = paneLayoutLeafById(leafId);
+        if (leaf && poppedOut && leaf.kind === kind) {
+          changePaneLayoutKind(leafId, "empty");
+          replacedPoppedPaneLeafIds.add(leafId);
+        } else if (leaf && !poppedOut && leaf.kind === "empty") {
+          changePaneLayoutKind(leafId, kind);
+        }
+        if (!poppedOut) replacedPoppedPaneLeafIds.delete(leafId);
         scheduleFitTerminal();
         return;
       }

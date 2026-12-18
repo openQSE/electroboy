@@ -5531,7 +5531,7 @@
           contextUrl,
           canPop: EMBEDDED_PANE && params.get("popped") !== "1",
           popOut: requestCurrentPanePopOut,
-          restorePoppedFile: params.get("popped") === "1",
+          restorePoppedFile: true,
         });
       }
       else if (PANE_KIND === "ide" && window.ElectroBoyIDEPane) {

@@ -23,6 +23,47 @@ NODE = shutil.which("node")
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_popout_keeps_single_pane_selector_and_preserves_split_behavior() -> None:
+    asset = Path(__file__).resolve().parents[1] / "src/electroboy/assets/service/js/core/runtime.js"
+    script = r"""
+const source = require('fs').readFileSync(process.argv[1], 'utf8');
+const start = source.indexOf('    function setPanePoppedOut(');
+const end = source.indexOf('    function applySidePaneVisibility()', start);
+if (start < 0 || end < 0) throw Error('pop-out handler missing');
+const test = new Function(`
+  let leaves = [{id:'one', kind:'scratch'}];
+  const replacedPoppedPaneLeafIds = new Set(), poppedPaneLeafIds = new Set();
+  function workflowPanePopoutMode() { return 'detach'; }
+  function paneLayoutLeaves() { return leaves; }
+  function paneLayoutLeafById(id) { return leaves.find(leaf => leaf.id === id); }
+  function changePaneLayoutKind(id, kind) { paneLayoutLeafById(id).kind = kind; }
+  function scheduleFitTerminal() {}
+  function refreshPaneLayoutVisibility() {}
+  ${source.slice(start, end)}
+  setPanePoppedOut('scratch', true, 'one');
+  if (leaves[0].kind !== 'empty' || poppedPaneLeafIds.has('one')) throw Error('single pane selector hidden');
+  setPanePoppedOut('scratch', false, 'one');
+  if (leaves[0].kind !== 'scratch') throw Error('empty pane not restored');
+  setPanePoppedOut('scratch', true, 'one');
+  leaves[0].kind = 'agent';
+  setPanePoppedOut('scratch', false, 'one');
+  if (leaves[0].kind !== 'agent') throw Error('new selection was overwritten');
+  leaves = [{id:'one', kind:'scratch'}, {id:'two', kind:'agent'}];
+  setPanePoppedOut('scratch', true, 'one');
+  if (leaves[0].kind !== 'scratch' || !poppedPaneLeafIds.has('one')) throw Error('split detach changed');
+  setPanePoppedOut('scratch', false, 'one');
+  if (poppedPaneLeafIds.has('one') || leaves[0].kind !== 'scratch') throw Error('split restore failed');
+`);
+test();
+"""
+    completed = subprocess.run(
+        [str(NODE), "-e", script, str(asset)], capture_output=True, text=True,
+        timeout=10, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
 def test_workspace_agent_selector_changes_only_active_workspace() -> None:
     asset = Path(__file__).resolve().parents[1] / "src/electroboy/modules/assets/agent-backend.js"
     script = r"""
