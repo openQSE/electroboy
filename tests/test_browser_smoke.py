@@ -232,7 +232,7 @@ def test_latex_folder_chevron_expands_and_collapses(tmp_path: Path) -> None:
                  "src/electroboy/modules/assets/latex.css").read_text()
     page = """<!doctype html><html><head><style>* {box-sizing:border-box}
     #host {width:800px;height:700px} """ + latex_css + """</style></head>
-    <body><div id="host"></div><script>
+    <body><div id="toolbar"></div><div id="host"></div><script>
 window.ElectroBoyFrontend = {registerModule() {}};
 window.open = (url) => {
   const channel = new URL(url, location.href).searchParams.get('selection_channel');
@@ -272,7 +272,9 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
   window.ElectroBoyPaneTools.create({host:outer, shelf:outerShelf,
     content:outerContent, toggleButton:outerToggle, closeButton:outerClose,
     resizeHandle:outerResize});
-  window.ElectroBoyLatexPane.mount({host:document.querySelector('#host'), contextUrl:p=>p});
+  let popped = false;
+  window.ElectroBoyLatexPane.mount({host:document.querySelector('#host'), contextUrl:p=>p,
+    toolbarHost:document.querySelector('#toolbar'), canPop:true, popOut:()=>{popped = true;}});
   document.querySelector('.latex-open-project').click();
   await pause(); await pause();
   let toggle = document.querySelector('.latex-tree-disclosure');
@@ -352,6 +354,22 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
   [...document.querySelectorAll('button')].find(button => button.textContent === 'Compile').click();
   await pause(); await pause();
   if (source.value !== longSource || source.value.slice(source.selectionStart, source.selectionEnd) !== '\\\\badcommand' || source.scrollTop < source.clientHeight) throw Error('wrapped diagnostic navigation failed');
+  const popButton = document.querySelector('#toolbar [aria-label="Pop out LaTeX"]');
+  source.value += ' unsaved';
+  window.confirm = () => false;
+  popButton.click(); await pause();
+  if (popped || source.value !== longSource + ' unsaved') throw Error('cancelled pop-out lost edits');
+  window.confirm = () => true;
+  popButton.click();
+  await pause(); await pause();
+  const target = JSON.parse(sessionStorage.getItem('electroboy.latex.popout'));
+  if (!popped || target.root !== '/project' || target.path !== 'main.tex') throw Error('pop-out handoff failed');
+  const poppedHost = document.createElement('div');
+  document.body.append(poppedHost);
+  window.ElectroBoyLatexPane.mount({host:poppedHost, contextUrl:p=>p, restorePoppedFile:true});
+  await pause(); await pause(); await pause();
+  if (poppedHost.querySelector('.latex-source').value !== 'Hello world' ||
+      !poppedHost.querySelector('.latex-editor-toolbar').textContent.includes('main.tex')) throw Error('pop-out file restore failed');
   document.body.dataset.result = 'passed';
 })().catch(error => {document.body.dataset.result = error.message;});
 </script></body></html>"""

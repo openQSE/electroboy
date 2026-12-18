@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  function mount({ host, contextUrl }) {
+  function mount({ host, contextUrl, toolbarHost, canPop, popOut, restorePoppedFile }) {
     const el = (tag, text = "", cls = "") => {
       const node = document.createElement(tag);
       node.textContent = text;
@@ -202,6 +202,18 @@
       if (!dirty()) return true;
       if (confirm("Save changes to " + state.path + "?")) { await save(); return true; }
       return confirm("Discard the unsaved changes?");
+    }
+    if (toolbarHost && canPop && popOut) {
+      const popButton = button("Pop", async () => {
+        if (!await canLeave()) return;
+        if (dirty()) { source.value = state.original; refreshTitle(); }
+        sessionStorage.setItem("electroboy.latex.popout", JSON.stringify({ root: state.root, path: state.path }));
+        popOut();
+      });
+      popButton.className = "latex-popout-button";
+      popButton.title = "Pop out LaTeX";
+      popButton.setAttribute("aria-label", "Pop out LaTeX");
+      toolbarHost.append(popButton);
     }
     async function openFile(path, remember = true, reload = false) {
       if (path === state.path && !reload) return;
@@ -652,7 +664,16 @@
     state.font = Number(localStorage.getItem("electroboy.latex.font")) || 14; font(0);
     checkDependencies().catch((error) => { dependencyStatus.textContent = "Tool check failed: " + (error.message || String(error)); });
     const previousProject = localStorage.getItem("electroboy.latex.project");
-    if (previousProject) setProject(previousProject).catch(showError);
+    if (previousProject) {
+      setProject(previousProject).then(async () => {
+        if (!restorePoppedFile) return;
+        const saved = sessionStorage.getItem("electroboy.latex.popout");
+        sessionStorage.removeItem("electroboy.latex.popout");
+        if (!saved) return;
+        const target = JSON.parse(saved);
+        if (target.root === state.root && target.path) await openFile(target.path);
+      }).catch(showError);
+    }
     window.addEventListener("beforeunload", (event) => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
     return { dispose() { workspace.remove(); } };
   }

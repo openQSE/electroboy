@@ -89,6 +89,8 @@ navigation, zoom, and scrolling. Show an empty state until a build succeeds.
 Its own Tools shelf contains zoom and download controls, and its shortcut
 applies when the PDF pane has focus. The preview background follows the pane
 theme while PDF pages remain white.
+The LaTeX title bar provides the standard pop-out action. Before opening the
+separate window, resolve unsaved edits and restore the selected file there.
 
 Double-clicking an image in the tree opens it in the default image viewer on
 the machine running the ElectroBoy service. Launch the system's default file

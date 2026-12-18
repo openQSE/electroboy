@@ -1,4 +1,6 @@
 .latex-workspace { display:flex; height:100%; min-height:0; overflow:auto; color:var(--theme-text, #ddd); }
+.pane-toolbar .latex-popout-button { min-width:42px; min-height:26px; height:26px; font-size:var(--ui-small-font-size, 13px); font-weight:400; line-height:1; }
+.pane-toolbar .latex-popout-button:hover, .pane-toolbar .latex-popout-button:focus-visible { border-color:var(--theme-border, #4e7f9d); background:var(--theme-raised, #22314a); }
 .latex-pane { display:flex; flex-direction:column; min-width:180px; min-height:0; overflow:auto; border-right:1px solid #777; }
 .latex-tree { width:24%; flex:none; background:var(--theme-panel, #f8fbff); color:var(--theme-text, #1d3348); }
 .latex-editor-pane { width:38%; flex:none; }
