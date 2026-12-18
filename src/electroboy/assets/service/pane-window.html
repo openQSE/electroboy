@@ -2528,6 +2528,7 @@
           path: mode === "document"
             ? activeProjectRoot : paneDocumentBrowserStartPath(activeProjectRoot),
           mode,
+          history_project: activeProjectRoot,
         });
         popup.location.replace(`/file-browser?${parameters.toString()}`);
       } catch (error) {

@@ -140,6 +140,7 @@
     const selectionChannel = `corkboard-${Date.now()}-${++filePickerSequence}`;
     const parameters = new URLSearchParams({
       path: projectRoot(runtime),
+      history_project: projectRoot(runtime),
       mode: browserMode,
       selection_channel: selectionChannel,
     });

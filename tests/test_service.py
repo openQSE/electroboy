@@ -4323,6 +4323,45 @@ eval(`${code}
         self.assertIn('const SELECT_MODE = "link";', page)
         self.assertIn("Insert selected file", page)
         self.assertIn("Select a file first.", page)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_file_browser_directory_history_is_scoped_and_falls_back(self) -> None:
+        page = file_browser_window_html("/project", mode="file-open")
+        script = r'''
+const assert = require("assert");
+const fs = require("fs");
+const source = fs.readFileSync(0, "utf8");
+const history = source.slice(source.indexOf("    const HISTORY_PROJECT"),
+  source.indexOf("    const pathForm"));
+const startup = source.slice(source.lastIndexOf("    (async () => {"),
+  source.lastIndexOf("  </script>"));
+const entries = new Map();
+const localStorage = { getItem: k => entries.get(k) || null,
+  setItem: (k, v) => entries.set(k, v) };
+function context(project, mode) {
+  return new Function("SEARCH_PARAMETERS", "SELECT_MODE", "localStorage",
+    history + "\nreturn {savedDirectory, rememberDirectory};")(
+      new URLSearchParams({history_project: project}), mode, localStorage);
+}
+const a = context("/a", "file-open");
+assert.equal(a.savedDirectory(), "");
+a.rememberDirectory("/a/chapters/one.tex");
+assert.equal(context("/a", "document").savedDirectory(), "/a/chapters");
+assert.equal(context("/b", "file-open").savedDirectory(), "");
+context("/a", "project").rememberDirectory("/wrong/file");
+assert.equal(a.savedDirectory(), "/a/chapters");
+a.rememberDirectory("/file.tex");
+assert.equal(a.savedDirectory(), "/");
+const calls = [];
+const run = new Function("INITIAL_PATH", "savedDirectory", "navigateTo",
+  "return " + startup.trim().replace(/;$/, ""));
+run("/project", () => "/gone", async path => {
+  calls.push(path); return path !== "/gone";
+}).then(() => assert.deepEqual(calls, ["/gone", "/project"]));
+'''
+        result = subprocess.run([shutil.which("node"), "-e", script], input=page,
+                                text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("mode: SELECT_MODE", page)
 
     def test_file_browser_window_html_supports_document_selection_mode(self) -> None:

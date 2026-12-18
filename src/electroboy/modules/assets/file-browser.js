@@ -22,6 +22,9 @@
         || current.serviceRoot || ".",
     );
     parameters.set("mode", mode);
+    if (current.activeProjectRoot && (mode === "document" || mode === "document-new")) {
+      parameters.set("history_project", current.activeProjectRoot);
+    }
     if (projectAction) {
       parameters.set("project_action", projectAction);
     }

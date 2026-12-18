@@ -229,6 +229,11 @@ Implementation Plan, and Test Plan create their own artifacts when used.
 Feature runs use the same behavior with their feature-specific filenames.
 Opening a project or checking status does not populate future-stage documents.
 
+File pickers remember the directory of the last selected file for each attached
+project, shared across document, mind map, and corkboard panes in the same
+browser. If that directory is unavailable, the picker uses its normal starting
+directory.
+
 Creative Writing projects start with an empty binder. Documents, folders, and
 corkboards are created through their create actions. The scratchpad file is
 created when notes are first saved, so loading an empty scratchpad does not add

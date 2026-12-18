@@ -451,6 +451,7 @@ _PAGE = r"""<!doctype html>
       const parameters = new URLSearchParams({
         path: options.path || mapDirectory(),
         mode,
+        history_project: projectRoot,
         selection_channel: selectionChannel,
       });
       if (options.newExtension) {

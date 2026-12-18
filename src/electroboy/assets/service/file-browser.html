@@ -323,6 +323,20 @@
     const SEARCH_PARAMETERS = new URLSearchParams(window.location.search);
     const PROJECT_ACTION = SEARCH_PARAMETERS.get("project_action") || "";
     const SELECTION_CHANNEL = SEARCH_PARAMETERS.get("selection_channel") || "";
+    const HISTORY_PROJECT = SEARCH_PARAMETERS.get("history_project") || "";
+    const HISTORY_KEY = HISTORY_PROJECT && ["document", "document-new", "file-open", "file-new"].includes(SELECT_MODE)
+      ? "electroboy.file-picker.directory:" + HISTORY_PROJECT : "";
+    function savedDirectory() {
+      try { return HISTORY_KEY && localStorage.getItem(HISTORY_KEY) || ""; }
+      catch (_error) { return ""; }
+    }
+    function rememberDirectory(path) {
+      if (!HISTORY_KEY) return;
+      const slash = path.lastIndexOf("/");
+      const parent = slash === 0 ? "/" : path.slice(0, slash);
+      if (!parent) return;
+      try { localStorage.setItem(HISTORY_KEY, parent); } catch (_error) { /* Optional history. */ }
+    }
     const pathForm = document.getElementById("pathForm");
     const pathInput = document.getElementById("pathInput");
     const refreshPath = document.getElementById("refreshPath");
@@ -457,8 +471,10 @@
         childCache.set(payload.path, payload.entries || []);
         render();
         updateSelectedPath();
+        return true;
       } catch (error) {
         selectedPathLabel.textContent = error.message || String(error);
+        return false;
       }
     }
 
@@ -860,6 +876,7 @@
           ? projectNewTargetPath()
           : selectedPath;
       if (window.opener) {
+        rememberDirectory(outputPath);
         window.opener.postMessage(
           {
             type: "electroboy-file-browser-select",
@@ -919,7 +936,11 @@
       }
     });
 
-    navigateTo(INITIAL_PATH || ".");
+    (async () => {
+      const initial = INITIAL_PATH || ".";
+      const saved = savedDirectory();
+      if (!saved || !await navigateTo(saved)) await navigateTo(initial);
+    })();
   </script>
 </body>
 </html>

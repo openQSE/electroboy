@@ -186,6 +186,7 @@
       const parameters = new URLSearchParams({
         path: action === "open" ? root : (mapPath ? mapDirectory() : (root || "/")),
         mode,
+        history_project: root,
         selection_channel: selectionChannel,
       });
       pendingPicker = window.open(
@@ -208,6 +209,7 @@
             return;
           }
           parameters.set("path", projectRoot);
+          parameters.set("history_project", projectRoot);
           popup.location.replace(`/file-browser?${parameters.toString()}`);
         }).catch((error) => {
           popup.close();
