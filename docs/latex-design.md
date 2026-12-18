@@ -30,6 +30,11 @@ separately for each attached ElectroBoy project in the same browser. Reopening
 a missing project gives a useful error. The picker may navigate outside its
 initial directory.
 
+Use the plus/minus control beside the project tree to collapse or expand it.
+The editor remembers its open file, PDF view, and unsaved draft in browser
+storage for the attached project and pane. Reopening checks the draft against
+the current file and preserves it if the file changed externally.
+
 The tree displays directories and files, expands directories on demand, and
 supports creating files and directories, renaming, and deleting entries. An
 Add Images action accepts one or more local image files and copies their bytes
@@ -62,6 +67,10 @@ project, renaming or deleting the open file, or navigating away. Detect
 external changes while a file is open. Refresh clean buffers automatically;
 preserve unsaved edits and offer a confirmed reload when changes conflict.
 Report missing or unreadable files without discarding the editor buffer.
+Spell-check prose in the editor with Aspell and an English dictionary on the
+service machine. LaTeX commands, references, math, comments, and verbatim
+content are excluded. If Aspell or its dictionary is unavailable, the editor
+reports the issue and remains usable.
 
 Attach a vertical Tools tab to the middle editor pane. It opens the shared
 resizable pane-tools shelf beside the source editor, using the File pane's
@@ -174,6 +183,9 @@ against the matching successful build to resolve a page and position. Convert
 the click through the PDF viewport transform into the coordinate convention
 expected by SyncTeX, accounting for zoom and rotation. Validate mapping with
 real documents rather than relying on an assumed coordinate conversion.
+The editor's Show in PDF action, also available from its right-click menu,
+uses the source cursor line for forward SyncTeX navigation. The PDF text layer
+allows selecting and copying text; image-only pages may not contain text.
 
 On a successful lookup, resolve the returned source path inside the project,
 open that file, scroll to the one-based source line, and visibly highlight it.

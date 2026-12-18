@@ -138,6 +138,8 @@ class ServiceTests(unittest.TestCase):
         latex = modules.get("latex")
         self.assertIsNotNone(latex)
         self.assertIn("js/modules/latex.js", latex.assets)
+        self.assertIn("js/modules/latex-spellcheck.js", latex.assets)
+        self.assertIn("js/modules/latex-pdf.mjs", latex.assets)
         self.assertIn("js/modules/pdf.worker.min.mjs", latex.assets)
         pane = read_service_text_asset("pane-window.html")
         self.assertIn('PANE_KIND === "latex"', pane)
@@ -151,6 +153,10 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("Install LaTeX tools", latex_script)
         self.assertIn('tools.addSection("packages", "Packages")', latex_script)
         self.assertIn('api("install-package", { package: name })', latex_script)
+        self.assertIn('toolButton("Show in PDF", showInPdf)', latex_script)
+        self.assertIn('source.addEventListener("contextmenu"', latex_script)
+        self.assertIn('treeToggle.setAttribute("aria-expanded"', latex_script)
+        self.assertIn('window.clearInterval(monitorTimer)', latex_script)
         self.assertIn('popButton.setAttribute("aria-label", "Pop out LaTeX")', latex_script)
         self.assertIn('api("install")', latex_script)
         self.assertIn("latex-tree-entry", latex_script)
@@ -164,6 +170,7 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("latex-pdf-download", latex_script)
         self.assertIn('tools.open("find")', latex_script)
         self.assertIn('source.wrap = "soft"', latex_script)
+        self.assertIn('window.ElectroBoyLatexSpellcheck.create', latex_script)
         self.assertIn('iconButton("Previous page", "chevron-left"', latex_script)
         self.assertIn('iconButton("Next page", "chevron-right"', latex_script)
         self.assertNotIn("Showing the last successful build", latex_script)
@@ -183,6 +190,7 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("white-space:pre-wrap", latex_styles)
         self.assertIn(".latex-toolbar > button, .latex-toolbar > select", latex_styles)
         self.assertIn(".latex-editor-toolbar > span", latex_styles)
+        self.assertIn(".latex-editor-toolbar > span { flex:1 0 100%", latex_styles)
         self.assertIn("font-weight:750", latex_styles)
         self.assertIn(".latex-icon-button:active", latex_styles)
         self.assertIn(".latex-tree-disclosure:active", latex_styles)
@@ -205,6 +213,100 @@ class ServiceTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_latex_page_navigation_scrolls_only_pdf_container(self) -> None:
+        source = (ROOT / "src/electroboy/modules/assets/latex.js").read_text()
+        script = r'''
+const assert=require("assert"), fs=require("fs");
+const text=fs.readFileSync(0,"utf8");
+const code=text.slice(text.indexOf("    function navigatePage()"), text.indexOf('    pageNumberInput.addEventListener("change"'));
+eval(`(() => {
+  const state={pdf:{numPages:3}};
+  const pageNumberInput={value:"2"};
+  let persisted=false;
+  const persistSession=()=>persisted=true;
+  const page={getBoundingClientRect:()=>({top:300}),scrollIntoView:()=>{throw Error("workspace scrolled")}};
+  const pages={scrollTop:50,getBoundingClientRect:()=>({top:100}),querySelectorAll:()=>[null,page,null]};
+  ${code}
+  navigatePage(); assert.equal(pages.scrollTop,250); assert.ok(persisted);
+})()`);
+'''
+        result = subprocess.run([shutil.which("node"), "-e", script], input=source,
+                                text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_latex_project_tree_toggle_restores_width(self) -> None:
+        source = (ROOT / "src/electroboy/modules/assets/latex.js").read_text()
+        script = r'''
+const assert=require("assert"), fs=require("fs");
+const text=fs.readFileSync(0,"utf8");
+const code=text.slice(text.indexOf("    let treeExpanded ="), text.indexOf("    function icon(name)"));
+eval(`(() => {
+  const entries=new Map(), localStorage={setItem:(k,v)=>entries.set(k,v)};
+  const treePane={id:"tree",style:{width:"200px"},getBoundingClientRect:()=>({width:200})};
+  const editorPane={style:{width:"400px"},getBoundingClientRect:()=>({width:400})};
+  const button=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]}});
+  ${code}
+  treeDivider={hidden:false,getBoundingClientRect:()=>({width:6})};
+  setTreeExpanded(false);
+  assert.equal(treePane.hidden,true); assert.equal(treeDivider.hidden,true);
+  assert.equal(editorPane.style.width,"606px"); assert.equal(treeToggle.attrs["aria-expanded"],"false");
+  setTreeExpanded(true); assert.equal(treePane.hidden,false);
+  assert.equal(editorPane.style.width,"400px"); assert.equal(treePane.style.width,"200px");
+  assert.equal(entries.get("electroboy.latex.tree.open"),"true");
+})()`);
+'''
+        result = subprocess.run([shutil.which("node"), "-e", script], input=source,
+                                text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_latex_restores_draft_without_overwriting_external_change(self) -> None:
+        source = (ROOT / "src/electroboy/modules/assets/latex.js").read_text()
+        script = r'''
+const assert = require("assert"), fs = require("fs");
+const text = fs.readFileSync(0, "utf8");
+const code = text.slice(text.indexOf("    const dirty = () =>"), text.indexOf("    let monitorVersion"));
+eval(`(async () => {
+  const entries = new Map();
+  const localStorage = {getItem:k => entries.get(k), setItem:(k,v) => entries.set(k,v),
+    key:i => [...entries.keys()][i], get length() {return entries.size}};
+  let attachedRoot="/active", paneInstanceId="pane-1";
+  const state = {root:"/latex", path:"main.tex", original:"old", revision:"r1", encoding:"utf-8", lineEnding:"\\n", scale:1.5};
+  const source = {value:"my edit",selectionStart:2,selectionEnd:3,scrollTop:10,
+    setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b}};
+  const pageNumberInput = {value:"2"}, pdfZoomLevel = {}, status = {}, externalMessage = {}, externalNotice = {hidden:true};
+  let stale = 0, spellcheck = null; const markStale = () => stale++, refreshTitle = () => {};
+  let openFile = async path => { state.path=path; state.original="agent edit"; state.revision="r2"; source.value=state.original; };
+  ${code}
+  persistSession();
+  source.value=""; state.path=""; state.original=""; state.revision="";
+  await restoreSession("/latex");
+  assert.equal(source.value,"my edit"); assert.equal(state.original,"old");
+  assert.equal(state.revision,"r1"); assert.equal(externalNotice.hidden,false);
+  assert.match(externalMessage.textContent,/recovered edits/); assert.equal(stale,1);
+  assert.equal(source.selectionStart,2); assert.equal(source.scrollTop,10);
+  state.path=""; state.original=""; state.revision=""; source.value="";
+  openFile = async () => { throw Error("missing") };
+  await restoreSession("/latex");
+  assert.equal(state.path,"main.tex"); assert.equal(source.value,"my edit");
+  assert.equal(state.revision,"r1");
+  state.path=""; source.value=""; persistSession();
+  assert.equal(JSON.parse(entries.get(sessionPrefix()+":last")).path,"main.tex");
+  entries.set(sessionPrefix()+":last", JSON.stringify({path:""}));
+  paneInstanceId="new-pane";
+  entries.set(instanceKey(), JSON.stringify({path:""}));
+  state.path=""; state.original=""; state.revision="";
+  await restoreSession("/latex");
+  assert.equal(state.path,"main.tex"); assert.equal(source.value,"my edit");
+  attachedRoot="/other"; assert.equal(localStorage.getItem(instanceKey()),undefined);
+})().catch(error => {console.error(error); process.exitCode=1;});`);
+'''
+        result = subprocess.run([shutil.which("node"), "-e", script], input=source,
+                                text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_latex_external_monitor_preserves_edits_and_rejects_stale_reads(self) -> None:
         source = (ROOT / "src/electroboy/modules/assets/latex.js").read_text()
         script = r'''
@@ -217,7 +319,7 @@ eval(`(async () => {
   const source = {value:"old", selectionStart:2, selectionEnd:3, selectionDirection:"forward",
     scrollTop:17, scrollLeft:4, setSelectionRange(s,e,d) {this.selection=[s,e,d]}};
   const externalNotice = {hidden:true}, externalMessage = {textContent:""};
-  let stale = 0, refreshed = 0;
+  let stale = 0, refreshed = 0, spellcheck = null;
   const markStale = () => stale++, refreshTitle = () => refreshed++;
   let read = async () => ({revision:"b", text:"agent", encoding:"utf-8", line_ending:"\\n"});
   const api = (...args) => read(...args);

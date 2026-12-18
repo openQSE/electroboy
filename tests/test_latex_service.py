@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from electroboy.modules.latex import _action
+from electroboy.modules.latex_runtime import managed_bin
 
 
 def call(root, action, **values):
@@ -96,3 +97,18 @@ def test_gui_can_install_managed_runtime_when_system_tools_exist(tmp_path):
         result = call(tmp_path, "install", managed=True)
     assert result.status == 200
     install.assert_called_once_with(tmp_path)
+
+
+def test_forward_search_service_passes_project_source_and_build(tmp_path):
+    with patch("electroboy.modules.latex.forward_search", return_value={"page": 1}) as search:
+        result = call(tmp_path, "forward-search", path="main.tex", line=3, build_id="build")
+    assert result.payload["page"] == 1
+    assert search.call_args.args == (tmp_path.resolve(), "build", "main.tex", 3)
+    assert search.call_args.kwargs["tool_dir"] == managed_bin(tmp_path)
+
+
+def test_spellcheck_uses_editor_buffer_without_project(tmp_path):
+    with patch("electroboy.modules.latex.check_prose", return_value=[{"word": "wrng", "start": 0, "end": 4}]) as check:
+        response = call(tmp_path / "not-a-project", "spellcheck", text="wrng")
+    check.assert_called_once_with("wrng")
+    assert response.payload["misspellings"][0]["word"] == "wrng"

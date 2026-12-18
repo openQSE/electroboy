@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import hashlib
+import math
 from pathlib import Path
 import re
 import signal
@@ -183,3 +184,42 @@ def inverse_search(root: str | Path, build_id: str, page: int,
     stale = not signature_file.is_file() or signature_file.read_text(encoding="ascii") != project_signature(project)
     return {"path": path.as_posix(), "line": int(line.group(1)), "build_id": build_id,
             "stale": stale}
+
+
+def forward_search(root: str | Path, build_id: str, path: str, line: int,
+                   tool_dir: str | Path | None = None) -> dict:
+    """Resolve a project source line in the current successful PDF build."""
+    project = LatexProject(root)
+    source = project.path(path)
+    if not source.is_file() or source.suffix.lower() != ".tex" or line < 1:
+        raise ValueError("invalid LaTeX source location")
+    current_id, pdf = current_pdf(root)
+    if current_id != build_id:
+        raise ValueError("preview has changed; retry with the current build")
+    synctex = check_tools(tool_dir)["synctex"]
+    if not synctex:
+        raise RuntimeError("missing LaTeX tool: synctex")
+    result = subprocess.run([synctex, "view", "-i", f"{line}:0:{source}", "-o", str(pdf)],
+                            cwd=project.root, text=True, capture_output=True,
+                            timeout=15, check=False)
+    fields = {}
+    for key in ("Page", "x", "y", "W", "H"):
+        match = re.search(rf"^{key}:([^\r\n]+)$", result.stdout, re.MULTILINE)
+        if not match:
+            raise ValueError("no PDF location for this source line")
+        try:
+            fields[key] = float(match.group(1))
+        except ValueError as error:
+            raise ValueError("invalid SyncTeX location") from error
+    if result.returncode or not all(math.isfinite(value) for value in fields.values()):
+        raise ValueError("no PDF location for this source line")
+    page = fields["Page"]
+    if page < 1 or not page.is_integer() or fields["x"] < 0 or fields["y"] < 0:
+        raise ValueError("invalid SyncTeX location")
+    if current_pdf(root)[0] != build_id:
+        raise ValueError("preview has changed; retry with the current build")
+    signature = pdf.parent / "source-signature"
+    stale = not signature.is_file() or signature.read_text(encoding="ascii") != project_signature(project)
+    return {"page": int(page), "x": fields["x"], "y": fields["y"],
+            "width": max(0, fields["W"]), "height": max(0, fields["H"]),
+            "build_id": build_id, "stale": stale}

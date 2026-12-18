@@ -2,6 +2,9 @@
 .pane-toolbar .latex-popout-button { min-width:42px; min-height:26px; height:26px; font-size:var(--ui-small-font-size, 13px); font-weight:400; line-height:1; }
 .pane-toolbar .latex-popout-button:hover, .pane-toolbar .latex-popout-button:focus-visible { border-color:var(--theme-border, #4e7f9d); background:var(--theme-raised, #22314a); }
 .latex-pane { display:flex; flex-direction:column; min-width:180px; min-height:0; overflow:auto; border-right:1px solid #777; }
+.latex-tree[hidden], .latex-divider[hidden] { display:none; }
+.latex-tree-toggle { flex:none; align-self:flex-start; width:26px; height:28px; border:1px solid var(--theme-border, #364156); border-radius:6px; background:var(--theme-panel, #1d2638); color:var(--theme-text, #d8e3f4); font:inherit; cursor:pointer; }
+.latex-tree-toggle:focus-visible { outline:2px solid var(--theme-accent, #66d9e8); }
 .latex-tree { width:24%; flex:none; background:var(--theme-panel, #f8fbff); color:var(--theme-text, #1d3348); }
 .latex-editor-pane { width:38%; flex:none; }
 .latex-editor-body, .latex-pdf-body { position:relative; display:flex; flex:1; min-width:0; min-height:0; overflow:hidden; }
@@ -14,7 +17,7 @@
 .latex-toolbar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:5px; }
 .latex-toolbar input { min-width:60px; max-width:160px; }
 .latex-editor-toolbar { border-bottom:1px solid var(--theme-border, #2a3142); background:var(--theme-panel, #151b29); }
-.latex-editor-toolbar > span { min-width:0; overflow:hidden; color:var(--theme-accent, #66d9e8); font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
+.latex-editor-toolbar > span { flex:1 0 100%; min-width:0; overflow:hidden; color:var(--theme-accent, #66d9e8); font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
 .latex-toolbar > button, .latex-toolbar > select, .latex-toolbar > input { min-height:30px; border:1px solid var(--theme-border, #364156); border-radius:6px; background:var(--theme-panel, #1d2638); color:var(--terminal-text, var(--theme-text, #e7edf7)); font:inherit; font-size:calc(var(--font-size, 14px) - 2px); font-weight:750; padding:4px 8px; }
 .latex-toolbar > button, .latex-toolbar > select { cursor:pointer; }
 .latex-toolbar > select { min-width:80px; max-width:100%; }
@@ -50,7 +53,14 @@
 .latex-tree-row.expanded .latex-tree-disclosure::before { transform:rotate(45deg); }
 .latex-tree-disclosure:hover, .latex-tree-disclosure:focus-visible { border-color:color-mix(in srgb, var(--theme-accent, #66d9e8) 50%, transparent); background:color-mix(in srgb, var(--theme-panel, #fff) 25%, transparent); box-shadow:0 0 0 2px rgb(102 217 232 / 24%); opacity:1; outline:none; }
 .latex-tree-disclosure:active { box-shadow:inset 0 2px 4px rgb(15 31 48 / 38%); }
-.latex-source { flex:1; min-width:0; min-height:120px; border:0; outline:none; resize:none; background:var(--terminal, var(--theme-panel, #151b29)); color:var(--terminal-text, var(--theme-text, #e7edf7)); font-family:monospace; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2; }
+.latex-source-host { position:relative; display:flex; flex:1; min-width:0; min-height:0; background:var(--terminal, var(--theme-panel, #151b29)); }
+.latex-source { position:relative; z-index:1; flex:1; min-width:0; min-height:120px; border:0; outline:none; resize:none; background:transparent; color:var(--terminal-text, var(--theme-text, #e7edf7)); font-family:monospace; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2; }
+.latex-spell-overlay { position:absolute; inset:0 auto auto 0; overflow:hidden; pointer-events:none; }
+.latex-spell-content { box-sizing:border-box; width:100%; color:transparent; white-space:pre-wrap; overflow-wrap:anywhere; }
+.latex-spelling-error { text-decoration:underline wavy var(--theme-error, #ff7373); text-decoration-skip-ink:none; }
+.latex-source-menu { position:absolute; z-index:10; padding:4px; background:var(--theme-panel, #1d2638); border:1px solid var(--theme-border, #364156); border-radius:5px; }
+.latex-source-menu[hidden] { display:none; }
+.latex-source-menu button { color:var(--theme-text, #eee); background:transparent; border:0; padding:6px; cursor:pointer; }
 .latex-status { padding:4px; white-space:pre-wrap; }
 .latex-output-bar { display:flex; align-items:center; gap:8px; flex:none; min-height:30px; border-top:1px solid var(--theme-border, #364156); background:var(--theme-panel, #151b29); color:var(--theme-text, #e7edf7); font-size:var(--ui-small-font-size, 13px); padding:3px 6px; }
 .latex-output-toggle { width:28px; height:24px; border:1px solid var(--theme-border, #364156); border-radius:8px; background:var(--theme-panel, #1d2638); color:var(--theme-text, #d8e3f4); font:inherit; line-height:1; padding:0; cursor:pointer; }
@@ -62,6 +72,14 @@
 .latex-output-panel[hidden], .latex-output-resize[hidden] { display:none; }
 .latex-log { margin:0; padding:6px; white-space:pre-wrap; }
 .latex-pdf-pages { overflow:auto; flex:1; min-width:0; min-height:0; background:var(--terminal, var(--theme-panel, #151b29)); text-align:center; }
-.latex-pdf-pages canvas { display:block; margin:12px auto; background:white; max-width:none; }
+.latex-pdf-page { position:relative; margin:12px auto; background:white; }
+.latex-pdf-page canvas { display:block; background:white; max-width:none; }
+.latex-pdf-text-layer { position:absolute; top:0; left:0; overflow:hidden; opacity:1; line-height:1; text-align:initial; user-select:text; transform-origin:0 0; }
+.latex-pdf-text-layer[data-main-rotation="90"] { transform:rotate(90deg) translateY(-100%); }
+.latex-pdf-text-layer[data-main-rotation="180"] { transform:rotate(180deg) translate(-100%, -100%); }
+.latex-pdf-text-layer[data-main-rotation="270"] { transform:rotate(270deg) translateX(-100%); }
+.latex-pdf-text-layer span, .latex-pdf-text-layer br { position:absolute; color:transparent; white-space:pre; cursor:text; transform-origin:0 0; }
+.latex-pdf-text-layer ::selection { background:rgba(0, 100, 255, .3); }
+.latex-pdf-location { position:absolute; width:28px; height:16px; transform:translate(-4px,-12px); background:rgba(255, 200, 0, .48); outline:2px solid #d28700; pointer-events:none; }
 .latex-pdf-download { min-height:30px; border:1px solid var(--theme-border, #364156); border-radius:5px; background:var(--theme-panel, #1d2638); color:var(--terminal-text, var(--theme-text, #e7edf7)); font-size:var(--ui-small-font-size, 13px); padding:4px 8px; text-decoration:none; }
 .latex-pdf-download[hidden] { display:none; }

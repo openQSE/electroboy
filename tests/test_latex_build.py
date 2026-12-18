@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from electroboy.modules.latex_build import (compile_project, current_pdf,
+from electroboy.modules.latex_build import (compile_project, current_pdf, forward_search,
                                             inverse_search, parse_diagnostics)
 from electroboy.modules.latex_project import LatexProject
 
@@ -33,8 +33,13 @@ def test_compile_inverse_search_and_keep_last_success(tmp_path):
     location = inverse_search(tmp_path, build_id, 1, 150, 130)
     assert location["path"] == "main.tex"
     assert location["line"] == 3
+    forward = forward_search(tmp_path, build_id, "main.tex", 3)
+    assert forward["page"] == 1
+    assert forward["x"] > 0 and forward["y"] > 0
+    assert not forward["stale"]
     source.write_text("\\documentclass{article}\n\\begin{document}\n\\badcommand\n\\end{document}\n")
     assert inverse_search(tmp_path, build_id, 1, 150, 130)["stale"]
+    assert forward_search(tmp_path, build_id, "main.tex", 3)["stale"]
     failed = compile_project(tmp_path, "main.tex")
     assert not failed["ok"]
     assert failed["diagnostics"][0]["line"] == 3

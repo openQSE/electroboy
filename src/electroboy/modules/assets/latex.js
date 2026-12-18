@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  function mount({ host, contextUrl, toolbarHost, canPop, popOut, restorePoppedFile }) {
+  function mount({ host, contextUrl, toolbarHost, canPop, popOut, restorePoppedFile, paneInstanceId }) {
     const el = (tag, text = "", cls = "") => {
       const node = document.createElement(tag);
       node.textContent = text;
@@ -22,6 +22,7 @@
     };
     const workspace = el("div", "", "latex-workspace");
     const treePane = el("section", "", "latex-pane latex-tree");
+    treePane.id = "latex-project-tree-" + Math.random().toString(36).slice(2);
     const editorPane = el("section", "", "latex-pane latex-editor-pane");
     const previewPane = el("section", "", "latex-pane latex-preview");
     const treeBar = el("div", "", "latex-tree-toolbar");
@@ -31,6 +32,7 @@
     const previewBar = el("div", "", "latex-toolbar");
     const tree = el("div", "", "latex-tree-list");
     const source = el("textarea", "", "latex-source");
+    let spellcheck = null;
     source.spellcheck = false;
     source.wrap = "soft";
     source.setAttribute("aria-label", "LaTeX source editor");
@@ -153,6 +155,31 @@
       return project.active_project_root || project.activation_root || "";
     }
     const imageTypes = /\.(png|jpe?g|gif|webp|svg|bmp|tiff?)$/i;
+    let treeExpanded = true, expandedEditorWidth = "", expandedTreeWidth = "";
+    const treeToggle = button("−", () => setTreeExpanded(!treeExpanded));
+    treeToggle.className = "latex-tree-toggle";
+    treeToggle.setAttribute("aria-controls", treePane.id);
+    let treeDivider;
+    function setTreeExpanded(expanded, remember = true) {
+      if (treeExpanded !== expanded) {
+        if (!expanded) {
+          expandedTreeWidth = treePane.style.width;
+          expandedEditorWidth = editorPane.style.width;
+          const extra = treePane.getBoundingClientRect().width + treeDivider.getBoundingClientRect().width;
+          editorPane.style.width = (editorPane.getBoundingClientRect().width + extra) + "px";
+        } else {
+          treePane.style.width = expandedTreeWidth;
+          editorPane.style.width = expandedEditorWidth;
+        }
+      }
+      treeExpanded = expanded;
+      treePane.hidden = !expanded; treeDivider.hidden = !expanded;
+      treeToggle.textContent = expanded ? "−" : "+";
+      treeToggle.setAttribute("aria-expanded", String(expanded));
+      treeToggle.setAttribute("aria-label", expanded ? "Collapse project files" : "Expand project files");
+      treeToggle.title = treeToggle.getAttribute("aria-label");
+      if (remember) try { localStorage.setItem("electroboy.latex.tree.open", String(expanded)); } catch (_error) { /* Optional preference. */ }
+    }
     function icon(name) {
       const node = el("span", "", "latex-tree-icon");
       if (["folder", "folder-plus", "image-plus", "chevron-left", "chevron-right"].includes(name)) {
@@ -198,6 +225,83 @@
         : "";
     }
     const dirty = () => Boolean(state.path && source.value !== state.original);
+    const sessionPrefix = () => "electroboy.latex.session:" + encodeURIComponent(attachedRoot) + ":" + encodeURIComponent(state.root);
+    const instanceKey = () => sessionPrefix() + ":pane:" + (paneInstanceId || "standalone");
+    let restoringSession = false;
+    function persistSession() {
+      if (restoringSession || !attachedRoot || !state.root || !state.path) return true;
+      const view = { path: state.path, scale: state.scale, page: Number(pageNumberInput.value) || 1,
+        selectionStart: source.selectionStart, selectionEnd: source.selectionEnd, scrollTop: source.scrollTop,
+        updated: Date.now() };
+      const draft = dirty() ? { text: source.value, original: state.original, revision: state.revision,
+        encoding: state.encoding, lineEnding: state.lineEnding } : null;
+      try {
+        localStorage.setItem(instanceKey(), JSON.stringify({ ...view, draft }));
+        localStorage.setItem(sessionPrefix() + ":last", JSON.stringify({ ...view, draft }));
+        return true;
+      } catch (_error) { status.textContent = "Could not save the LaTeX session in browser storage."; return false; }
+    }
+    function forgetOpenFile(path) {
+      try {
+        localStorage.removeItem(instanceKey());
+        const lastKey = sessionPrefix() + ":last";
+        const last = JSON.parse(localStorage.getItem(lastKey) || "null");
+        if (last?.path === path) localStorage.removeItem(lastKey);
+      } catch (_error) { /* Closing the editor remains possible without storage. */ }
+    }
+    async function restoreSession(root) {
+      let saved;
+      try {
+        const parse = key => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (_error) { return null; } };
+        saved = parse(instanceKey());
+        if (!saved?.path) {
+          saved = parse(sessionPrefix() + ":last");
+          if (!saved?.path && typeof localStorage.key === "function") {
+            const prefix = sessionPrefix() + ":pane:";
+            for (let index = 0; index < localStorage.length; index++) {
+              const key = localStorage.key(index);
+              if (!key?.startsWith(prefix)) continue;
+              const candidate = parse(key);
+              if (candidate?.path && (!saved?.path || (candidate.updated || 0) > (saved.updated || 0))) saved = candidate;
+            }
+          }
+        }
+      }
+      catch (_error) { return; }
+      if (!saved || state.root !== root) return;
+      restoringSession = true;
+      try {
+        if (Number.isFinite(saved.scale)) {
+          state.scale = Math.max(.5, Math.min(3, saved.scale));
+          pdfZoomLevel.textContent = `${Math.round(state.scale * 100)}%`;
+        }
+        if (Number.isFinite(saved.page)) pageNumberInput.value = String(Math.max(1, saved.page));
+        if (saved.path && typeof saved.path === "string") {
+          try { await openFile(saved.path); }
+          catch (error) {
+            if (!saved.draft) { status.textContent = "Could not restore file: " + (error.message || String(error)); return; }
+            state.path = saved.path; source.disabled = false;
+          }
+          if (state.root !== root || state.path !== saved.path) return;
+          if (saved.draft && typeof saved.draft.text === "string") {
+            const diskRevision = state.revision;
+            state.original = String(saved.draft.original ?? "");
+            state.revision = String(saved.draft.revision || "");
+            state.encoding = saved.draft.encoding || "utf-8";
+            state.lineEnding = saved.draft.lineEnding || "\n";
+            source.value = saved.draft.text; source.disabled = false;
+            spellcheck?.schedule();
+            if (diskRevision !== state.revision) {
+              externalMessage.textContent = "This file changed on disk. Your recovered edits are preserved. ";
+              externalNotice.hidden = false; markStale();
+            }
+            refreshTitle();
+          }
+          source.setSelectionRange(saved.selectionStart || 0, saved.selectionEnd || 0);
+          source.scrollTop = saved.scrollTop || 0;
+        }
+      } finally { restoringSession = false; }
+    }
     let monitorVersion = 0, monitorBusy = false, saveBusy = false, openBusy = 0, monitorDisposed = false;
     let observedRevision = "";
     function clearExternalNotice() {
@@ -226,6 +330,7 @@
         state.revision = result.revision; state.original = result.text;
         state.encoding = result.encoding; state.lineEnding = result.line_ending;
         source.value = result.text;
+        spellcheck?.schedule();
         source.setSelectionRange(start, end, direction);
         source.scrollTop = top; source.scrollLeft = left;
         clearExternalNotice(); refreshTitle();
@@ -256,7 +361,7 @@
           encoding: state.encoding, line_ending: state.lineEnding });
         if (root === state.root && path === state.path) {
           state.revision = result.revision; state.original = text;
-          clearExternalNotice(); status.textContent = "Saved " + state.path; refreshTitle();
+          clearExternalNotice(); status.textContent = "Saved " + state.path; refreshTitle(); persistSession();
         }
         return true;
       } finally { saveBusy = false; monitorVersion++; }
@@ -264,7 +369,9 @@
     async function canLeave() {
       if (!dirty()) return true;
       if (confirm("Save changes to " + state.path + "?")) return await save();
-      return confirm("Discard the unsaved changes?");
+      if (!confirm("Discard the unsaved changes?")) return false;
+      source.value = state.original; spellcheck?.schedule(); persistSession();
+      return true;
     }
     if (toolbarHost && canPop && popOut) {
       const popButton = button("Pop", async () => {
@@ -292,7 +399,9 @@
       state.path = path; state.revision = result.revision; state.original = result.text;
       state.encoding = result.encoding; state.lineEnding = result.line_ending;
       source.value = result.text; source.disabled = false; refreshTitle();
+      spellcheck?.schedule();
       clearExternalNotice();
+      persistSession();
       if (remember && state.history[state.historyIndex] !== path) {
         state.history = state.history.slice(0, state.historyIndex + 1);
         state.history.push(path); state.historyIndex = state.history.length - 1;
@@ -359,8 +468,8 @@
       await addDirectory("", tree, 0);
       if (!tree.childElementCount) tree.append(el("div", "This project is empty.", "latex-tree-empty"));
     }
-    async function setProject(root, leaveConfirmed = false) {
-      if (!leaveConfirmed && !await canLeave()) return;
+    async function setProject(root, previousStored = false) {
+      if (!previousStored && !persistSession() && dirty()) return;
       const previousRoot = state.root, previousPath = state.path, buffer = source.value;
       const version = ++monitorVersion;
       openBusy++;
@@ -373,18 +482,22 @@
         return;
       }
       state.root = result.root; state.path = ""; state.original = ""; state.revision = "";
+      pdfRenderVersion++;
       clearExternalNotice();
       projectName.textContent = state.root.split(/[\\/]/).filter(Boolean).pop() || state.root;
       projectName.title = state.root;
       state.expanded = new Set([""]); state.selectedDir = ""; state.build = "";
       state.history = []; state.historyIndex = -1;
-      source.value = ""; source.disabled = true; pages.replaceChildren(); refreshTitle();
+      source.value = ""; source.disabled = true; spellcheck?.schedule(); pages.replaceChildren(); refreshTitle();
       if (attachedRoot) localStorage.setItem(projectKey(attachedRoot), state.root);
       try {
         const sizes = JSON.parse(localStorage.getItem("electroboy.latex.widths:" + state.root) || "null");
         if (sizes && sizes.length === 2) {
-          treePane.style.width = Math.max(180, Number(sizes[0]) || 180) + "px";
-          editorPane.style.width = Math.max(180, Number(sizes[1]) || 180) + "px";
+          const treeWidth = Math.max(180, Number(sizes[0]) || 180) + "px";
+          const editorWidth = Math.max(180, Number(sizes[1]) || 180) + "px";
+          if (treeExpanded) { treePane.style.width = treeWidth; editorPane.style.width = editorWidth; }
+          else { expandedTreeWidth = treeWidth; expandedEditorWidth = editorWidth;
+            editorPane.style.width = (parseFloat(treeWidth) + parseFloat(editorWidth) + 6) + "px"; }
         }
       } catch (_error) { /* Invalid saved sizes use the default layout. */ }
       main.replaceChildren();
@@ -402,9 +515,11 @@
       if (result.candidates.length > 1 && !stored) status.textContent = "Select the main file before compiling.";
       else status.textContent = "Project: " + state.root;
       await renderTree();
+      await restoreSession(state.root);
       if (result.build_id) {
-        state.build = result.build_id; state.stale = result.stale;
+        state.build = result.build_id; state.stale = result.stale || dirty();
         await showPdf();
+        navigatePage();
         buildStatus.textContent = state.stale ? "Preview may be out of date. Compile to update." : "";
       } else { state.pdf = null; download.hidden = true; buildStatus.textContent = "No PDF compiled."; }
     }
@@ -446,7 +561,7 @@
       try {
         if (!pickerRoot || await currentProject() !== pickerRoot) throw new Error("The attached project changed. Open the LaTeX project picker again.");
         if (attachedRoot !== pickerRoot) {
-          if (!await canLeave()) return;
+          if (!persistSession() && dirty()) return;
           attachedRoot = pickerRoot;
           await setProject(event.data.path, true);
           return;
@@ -488,7 +603,7 @@
       if (!path || !confirm("Delete " + path + " and everything inside it?")) return;
       if ((state.path === path || state.path.startsWith(path + "/")) && !await canLeave()) return;
       await api("delete", { path });
-      if (state.path === path || state.path.startsWith(path + "/")) { state.path = ""; source.value = ""; source.disabled = true; clearExternalNotice(); refreshTitle(); }
+      if (state.path === path || state.path.startsWith(path + "/")) { state.path = ""; source.value = ""; source.disabled = true; spellcheck?.schedule(); clearExternalNotice(); refreshTitle(); }
       if (main.value === path || main.value.startsWith(path + "/")) { main.remove(main.selectedIndex); main.selectedIndex = -1; localStorage.removeItem("electroboy.latex.main:" + state.root); }
       if (state.selectedDir === path || state.selectedDir.startsWith(path + "/")) state.selectedDir = "";
       markStale(); await renderTree();
@@ -500,6 +615,14 @@
     treeHeader.append(projectName, treeBar);
     main.addEventListener("change", () => localStorage.setItem("electroboy.latex.main:" + state.root, main.value));
     const editorBody = el("div", "", "latex-editor-body");
+    const spellStatus = el("div", "", "latex-status");
+    spellStatus.hidden = true;
+    spellStatus.setAttribute("role", "status");
+    spellcheck = window.ElectroBoyLatexSpellcheck.create({
+      source,
+      request: text => api("spellcheck", { text }),
+      report: message => { spellStatus.textContent = message; spellStatus.hidden = !message; },
+    });
     const previewBody = el("div", "", "latex-pdf-body");
     function isPdfShortcut(event) {
       return event.target instanceof Node && previewPane.contains(event.target);
@@ -587,7 +710,7 @@
       if (at >= 0) { source.focus(); source.setSelectionRange(at, at + query.length); }
     }
     const fontLabel = el("span", "14 px");
-    function font(delta) { state.font = Math.max(8, Math.min(48, state.font + delta)); source.style.fontSize = state.font + "px"; fontLabel.textContent = state.font + " px"; localStorage.setItem("electroboy.latex.font", String(state.font)); }
+    function font(delta) { state.font = Math.max(8, Math.min(48, state.font + delta)); source.style.fontSize = state.font + "px"; spellcheck?.sync(); fontLabel.textContent = state.font + " px"; localStorage.setItem("electroboy.latex.font", String(state.font)); }
     const navigation = tools.addSection("navigation", "Navigation");
     const navigationRow = el("div", "", "pane-tool-navigation-row");
     navigationRow.append(toolButton("Back", async () => {
@@ -604,7 +727,7 @@
     const replaceButton = toolButton("Replace", () => {
       const selection = source.value.slice(source.selectionStart, source.selectionEnd);
       const equals = matchCase.checked ? selection === search.value : selection.toLocaleLowerCase() === search.value.toLocaleLowerCase();
-      if (search.value && equals) { source.setRangeText(replace.value, source.selectionStart, source.selectionEnd, "end"); refreshTitle(); markStale(); find(1); }
+      if (search.value && equals) { source.setRangeText(replace.value, source.selectionStart, source.selectionEnd, "end"); spellcheck?.schedule(); refreshTitle(); markStale(); find(1); }
       else findStatus.textContent = "No editable match selected";
     }, { primary: true });
     const findOptions = el("div", "", "pane-tool-find-options");
@@ -617,6 +740,7 @@
       fontLabel, toolButton("+", () => font(1), { icon: "zoom-in", iconOnly: true, title: "Increase font size" }));
     view.append(fontRow);
     const actions = tools.addSection("actions", "Actions");
+    actions.append(toolButton("Show in PDF", showInPdf));
     actions.append(toolButton("Open in IDE", async () => {
       if (!state.path || !window.ElectroBoyIDE) return;
       await window.ElectroBoyIDE.openLocation(contextUrl, { path: state.root + "/" + state.path }, {
@@ -636,7 +760,7 @@
     fileActions.append(toolButton("Open", () => openProject.click(), { className: "pane-tool-menu-button" }),
       toolButton("New", () => create(false), { className: "pane-tool-menu-button" }),
       toolButton("Save", save, { className: "pane-tool-menu-button" }),
-      toolButton("Close", async () => { if (await canLeave()) { state.path = ""; state.original = ""; source.value = ""; source.disabled = true; clearExternalNotice(); refreshTitle(); } }, { className: "pane-tool-menu-button" }),
+      toolButton("Close", async () => { if (await canLeave()) { forgetOpenFile(state.path); state.path = ""; state.original = ""; source.value = ""; source.disabled = true; spellcheck?.schedule(); clearExternalNotice(); refreshTitle(); } }, { className: "pane-tool-menu-button" }),
       toolButton("Refresh", async () => { if (state.path && (!dirty() || confirm("Discard unsaved changes and reload this file from disk?"))) await openFile(state.path, false, true); }, { className: "pane-tool-menu-button" }));
     fileMenu.append(fileActions);
     actions.append(fileMenu);
@@ -649,7 +773,25 @@
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") { event.preventDefault(); tools.open("find"); search.focus(); }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); save().catch(showError); }
     });
-    source.addEventListener("input", () => { refreshTitle(); markStale(); });
+    source.addEventListener("input", () => { refreshTitle(); markStale(); persistSession(); });
+    source.addEventListener("select", persistSession);
+    source.addEventListener("scroll", persistSession);
+    const sourceMenu = el("div", "", "latex-source-menu");
+    sourceMenu.hidden = true;
+    const showInPdfMenu = button("Show in PDF", async () => { sourceMenu.hidden = true; await showInPdf(); });
+    sourceMenu.append(showInPdfMenu);
+    editorBody.append(sourceMenu);
+    source.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const rect = editorBody.getBoundingClientRect();
+      sourceMenu.style.left = Math.max(0, Math.min(event.clientX - rect.left, rect.width - 145)) + "px";
+      sourceMenu.style.top = Math.max(0, Math.min(event.clientY - rect.top, rect.height - 35)) + "px";
+      sourceMenu.hidden = false; showInPdfMenu.focus();
+    });
+    sourceMenu.addEventListener("keydown", event => {
+      if (event.key === "Escape") { sourceMenu.hidden = true; source.focus(); }
+    });
+    source.addEventListener("pointerdown", () => { sourceMenu.hidden = true; });
     function highlight(line) {
       const lines = source.value.split("\n");
       const index = Math.max(0, Math.min(lines.length - 1, line - 1));
@@ -666,36 +808,47 @@
       measure.remove();
     }
     async function gotoDiagnostic(diagnostic) { await openFile(diagnostic.path); if (state.path === diagnostic.path) highlight(diagnostic.line); }
+    let pdfRenderVersion = 0;
     async function renderPdf() {
-      pages.replaceChildren();
-      if (!state.pdf) return;
-      for (let pageNumber = 1; pageNumber <= state.pdf.numPages; pageNumber++) {
-        const page = await state.pdf.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: state.scale });
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width; canvas.height = viewport.height;
-        pages.append(canvas);
-        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-        canvas.addEventListener("dblclick", async (event) => {
+      const version = ++pdfRenderVersion, pdf = state.pdf;
+      if (!pdf) { pages.replaceChildren(); return; }
+      const [pdfjs, renderer] = await Promise.all([import("/assets/service/js/modules/pdf.min.mjs"),
+        import("/assets/service/js/modules/latex-pdf.mjs")]);
+      if (version !== pdfRenderVersion) return;
+      await renderer.renderPages({ pdf, pdfjs, container: pages, scale: state.scale,
+        isCurrent: () => version === pdfRenderVersion && state.pdf === pdf,
+        onDoubleClick: async (page, x, y) => {
           try {
             if (state.stale && !confirm("The preview is stale; its source location may be outdated. Continue?")) return;
-            const rect = canvas.getBoundingClientRect();
-            const pdfPoint = viewport.convertToPdfPoint((event.clientX - rect.left) * viewport.width / rect.width, (event.clientY - rect.top) * viewport.height / rect.height);
-            const view = page.view;
-            const result = await api("inverse-search", { build_id: state.build, page: pageNumber, x: pdfPoint[0] - view[0], y: view[3] - pdfPoint[1] });
+            const result = await api("inverse-search", { build_id: state.build, page, x, y });
             if (result.build_id !== state.build) return;
             if (result.stale && !state.stale && !confirm("Project files changed after compilation; the source location may be outdated. Continue?")) return;
             await gotoDiagnostic(result);
           } catch (error) { showError(error); }
-        });
-      }
+        } });
+    }
+    async function showInPdf() {
+      if (!state.path || !state.build || !state.pdf) throw new Error("Open a source file and compile a PDF first.");
+      if ((dirty() || state.stale) && !confirm("The preview may be stale; the PDF location may be outdated. Continue?")) return;
+      const root = state.root, path = state.path, build = state.build;
+      const line = source.value.slice(0, source.selectionStart).split("\n").length;
+      const result = await api("forward-search", { path, line, build_id: build });
+      if (root !== state.root || path !== state.path || build !== state.build || result.build_id !== build) return;
+      if (result.stale && !state.stale && !dirty() && !confirm("Project files changed after compilation; the PDF location may be outdated. Continue?")) return;
+      const renderer = await import("/assets/service/js/modules/latex-pdf.mjs");
+      renderer.revealLocation(pages, result);
+      pageNumberInput.value = String(result.page);
+      persistSession();
     }
     async function showPdf() {
+      const root = state.root, build = state.build, version = ++pdfRenderVersion;
       const pdfjs = await import("/assets/service/js/modules/pdf.min.mjs");
       pdfjs.GlobalWorkerOptions.workerSrc = "/assets/service/js/modules/pdf.worker.min.mjs";
       const endpoint = contextUrl("/api/latex/pdf");
-      const url = endpoint + (endpoint.includes("?") ? "&" : "?") + new URLSearchParams({ root: state.root, build_id: state.build });
-      state.pdf = await pdfjs.getDocument(url).promise;
+      const url = endpoint + (endpoint.includes("?") ? "&" : "?") + new URLSearchParams({ root, build_id: build });
+      const pdf = await pdfjs.getDocument(url).promise;
+      if (version !== pdfRenderVersion || root !== state.root || build !== state.build) { pdf.destroy(); return; }
+      state.pdf = pdf;
       download.href = url; download.hidden = false; await renderPdf();
     }
     const compile = button("Compile", async () => {
@@ -733,6 +886,7 @@
       state.scale = Math.max(.5, Math.min(3, state.scale + delta));
       pdfZoomLevel.textContent = `${Math.round(state.scale * 100)}%`;
       await renderPdf();
+      persistSession();
     }
     pdfZoom.append(
       toolButton("−", () => zoomPdf(-.2), { icon: "zoom-out", iconOnly: true, title: "Zoom PDF out" }),
@@ -753,22 +907,24 @@
     function navigatePage() {
       const number = Math.max(1, Math.min(state.pdf?.numPages || 1, Number(pageNumberInput.value) || 1));
       pageNumberInput.value = String(number);
-      pages.querySelectorAll("canvas")[number - 1]?.scrollIntoView({ block: "start" });
+      const page = pages.querySelectorAll(".latex-pdf-page")[number - 1];
+      if (page) pages.scrollTop += page.getBoundingClientRect().top - pages.getBoundingClientRect().top;
+      persistSession();
     }
     pageNumberInput.addEventListener("change", navigatePage);
     previewBar.append(iconButton("Previous page", "chevron-left", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
       pageNumberInput, iconButton("Next page", "chevron-right", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }));
-    editorBody.append(source, editorTools.toggle, editorTools.shelf);
+    editorBody.append(spellcheck.host, editorTools.toggle, editorTools.shelf);
     previewBody.append(pages, pdfTools.toggle, pdfTools.shelf);
     treePane.append(treeHeader, dependencyStatus, installTools, tree);
-    editorPane.append(editorBar, editorBody, externalNotice, status, outputResize, outputBar, outputPanel);
+    editorPane.append(editorBar, editorBody, externalNotice, spellStatus, status, outputResize, outputBar, outputPanel);
     function divider(pane, label) {
       const bar = el("div", "", "latex-divider");
       bar.tabIndex = 0; bar.setAttribute("role", "separator");
       bar.setAttribute("aria-orientation", "vertical"); bar.setAttribute("aria-label", label);
       const setWidth = (width) => {
         pane.style.width = Math.max(180, width) + "px";
-        if (state.root) localStorage.setItem("electroboy.latex.widths:" + state.root,
+        if (state.root && treeExpanded) localStorage.setItem("electroboy.latex.widths:" + state.root,
           JSON.stringify([treePane.getBoundingClientRect().width, editorPane.getBoundingClientRect().width]));
       };
       bar.addEventListener("keydown", (event) => {
@@ -786,9 +942,12 @@
       return bar;
     }
     previewPane.append(previewBar, buildStatus, previewBody);
-    workspace.append(treePane, divider(treePane, "Resize project tree"), editorPane,
+    treeDivider = divider(treePane, "Resize project tree");
+    workspace.append(treeToggle, treePane, treeDivider, editorPane,
       divider(editorPane, "Resize editor"), previewPane);
     host.replaceChildren(workspace); source.disabled = true; refreshTitle();
+    try { setTreeExpanded(localStorage.getItem("electroboy.latex.tree.open") !== "false", false); }
+    catch (_error) { setTreeExpanded(true, false); }
     setOutputHeight(outputHeight, false);
     state.font = Number(localStorage.getItem("electroboy.latex.font")) || 14; font(0);
     checkDependencies().catch((error) => { dependencyStatus.textContent = "Tool check failed: " + (error.message || String(error)); });
@@ -812,7 +971,7 @@
       try {
         const root = await currentProject();
         if (root === attachedRoot) return;
-        if (!await canLeave()) return;
+        if (!persistSession() && dirty()) return;
         if (await currentProject() !== root) return;
         attachedRoot = root;
         const previous = root && localStorage.getItem(projectKey(root));
@@ -820,9 +979,10 @@
           await setProject(previous, true);
         } else {
           state.root = ""; state.path = ""; state.original = ""; state.revision = "";
+          pdfRenderVersion++;
           monitorVersion++; clearExternalNotice();
           state.build = ""; state.pdf = null; state.history = []; state.historyIndex = -1;
-          source.value = ""; source.disabled = true; pages.replaceChildren();
+          source.value = ""; source.disabled = true; spellcheck?.schedule(); pages.replaceChildren();
           main.replaceChildren(); download.hidden = true;
           projectName.textContent = "No project open"; projectName.title = "";
           buildStatus.textContent = "No PDF compiled.";
@@ -834,8 +994,8 @@
     }
     window.addEventListener("focus", syncProject);
     const monitorTimer = window.setInterval(monitorFile, 2000);
-    window.addEventListener("beforeunload", (event) => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
-    return { dispose() { monitorDisposed = true; monitorVersion++; window.clearInterval(monitorTimer); window.removeEventListener("focus", syncProject); workspace.remove(); } };
+    window.addEventListener("beforeunload", (event) => { persistSession(); if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
+    return { dispose() { persistSession(); spellcheck?.dispose(); monitorDisposed = true; monitorVersion++; pdfRenderVersion++; window.clearInterval(monitorTimer); window.removeEventListener("focus", syncProject); workspace.remove(); } };
   }
   window.ElectroBoyLatexPane = { mount };
   window.ElectroBoyFrontend.registerModule({ id: "latex", label: "LaTeX", panes: [{ id: "latex", label: "LaTeX", instance: true, restorable: true }], actions: {} });

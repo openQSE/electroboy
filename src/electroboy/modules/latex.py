@@ -16,10 +16,11 @@ from electroboy.service.registry import ServiceModule
 from electroboy.service.routes import RouteRequest
 
 from .common import conflict, route
-from .latex_build import (check_tools, compile_project, current_pdf,
+from .latex_build import (check_tools, compile_project, current_pdf, forward_search,
                           inverse_search, project_signature)
 from .latex_project import LatexProject
 from .latex_runtime import install_package, install_runtime, managed_bin
+from .latex_spellcheck import check_prose
 
 
 def _action(request: RouteRequest) -> ServiceResponse:
@@ -39,6 +40,8 @@ def _action(request: RouteRequest) -> ServiceResponse:
             return JsonResponse(result)
         if action == "install-package":
             return JsonResponse(install_package(request.config.state_root, str(body.get("package") or "")))
+        if action == "spellcheck":
+            return JsonResponse({"misspellings": check_prose(str(body.get("text") or ""))})
         project = LatexProject(str(body.get("root") or ""))
         path = str(body.get("path") or "")
         if action == "open":
@@ -141,6 +144,9 @@ def _action(request: RouteRequest) -> ServiceResponse:
             result = inverse_search(project.root, str(body.get("build_id") or ""),
                                     int(body.get("page") or 0), float(body.get("x") or 0),
                                     float(body.get("y") or 0), tool_dir=tool_dir)
+        elif action == "forward-search":
+            result = forward_search(project.root, str(body.get("build_id") or ""), path,
+                                    int(body.get("line") or 0), tool_dir=tool_dir)
         else:
             raise ValueError("unknown LaTeX operation")
         return JsonResponse(result)
@@ -166,7 +172,7 @@ def module() -> ServiceModule:
         routes=(route("POST", "/api/latex", "latex", "action"),
                 route("GET", "/api/latex/pdf", "latex", "pdf")),
         handlers={"action": _action, "pdf": _pdf},
-        assets=("js/modules/latex.js", "css/latex.css",
+        assets=("js/modules/latex-spellcheck.js", "js/modules/latex.js", "js/modules/latex-pdf.mjs", "css/latex.css",
                 "js/modules/pdf.min.mjs", "js/modules/pdf.worker.min.mjs"),
         asset_package="electroboy.modules",
         capabilities=frozenset({"latex"}), state_namespace="latex",
