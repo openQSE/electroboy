@@ -11,7 +11,7 @@
 .latex-toolbar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:5px; }
 .latex-toolbar input { min-width:60px; max-width:160px; }
 .latex-editor-toolbar { border-bottom:1px solid var(--theme-border, #2a3142); background:var(--theme-panel, #151b29); }
-.latex-editor-toolbar > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.latex-editor-toolbar > span { min-width:0; overflow:hidden; color:var(--theme-accent, #66d9e8); font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
 .latex-toolbar > button, .latex-toolbar > select, .latex-toolbar > input { min-height:30px; border:1px solid var(--theme-border, #364156); border-radius:6px; background:var(--theme-panel, #1d2638); color:var(--terminal-text, var(--theme-text, #e7edf7)); font:inherit; font-size:calc(var(--font-size, 14px) - 2px); font-weight:750; padding:4px 8px; }
 .latex-toolbar > button, .latex-toolbar > select { cursor:pointer; }
 .latex-toolbar > select { min-width:80px; max-width:100%; }

@@ -165,6 +165,8 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("background:var(--terminal, var(--theme-panel", latex_styles)
         self.assertIn("white-space:pre-wrap", latex_styles)
         self.assertIn(".latex-toolbar > button, .latex-toolbar > select", latex_styles)
+        self.assertIn(".latex-editor-toolbar > span", latex_styles)
+        self.assertIn("font-weight:750", latex_styles)
         self.assertIn(".latex-icon-button:active", latex_styles)
         self.assertIn(".latex-tree-disclosure:active", latex_styles)
 
