@@ -136,6 +136,8 @@ the build log and status, and do not associate it with failed build output.
 Publish a new PDF and SyncTeX pair only after successful completion. Mark the
 preview stale when source files change after the build; do not imply that the
 preview includes unsaved changes. Offer PDF download from the successful build.
+Show a freshness notice when the preview is out of date; a current preview does
+not need a success notification. The PDF page controls use accessible chevrons.
 
 Collect compiler diagnostics with the build result and show a clear failure
 summary, the reported message, source file, and line when available. Keep the

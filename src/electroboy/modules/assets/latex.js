@@ -136,11 +136,13 @@
     const imageTypes = /\.(png|jpe?g|gif|webp|svg|bmp|tiff?)$/i;
     function icon(name) {
       const node = el("span", "", "latex-tree-icon");
-      if (["folder", "folder-plus", "image-plus"].includes(name)) {
+      if (["folder", "folder-plus", "image-plus", "chevron-left", "chevron-right"].includes(name)) {
         const shapes = {
           folder: '<path d="M3 7h7l2 2h9v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>',
           "folder-plus": '<path d="M3 7h7l2 2h9v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M12 11v6m-3-3h6"></path>',
           "image-plus": '<rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8" cy="9" r="1.5"></circle><path d="m4 18 5-5 3 3 3-3 5 5"></path><path d="M17 6v4m-2-2h4"></path>',
+          "chevron-left": '<path d="m15 18-6-6 6-6"></path>',
+          "chevron-right": '<path d="m9 18 6-6-6-6"></path>',
         };
         node.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + shapes[name] + '</svg>';
       } else {
@@ -309,7 +311,7 @@
       if (result.build_id) {
         state.build = result.build_id; state.stale = result.stale;
         await showPdf();
-        buildStatus.textContent = state.stale ? "Preview may be out of date. Compile to update." : "Showing the last successful build.";
+        buildStatus.textContent = state.stale ? "Preview may be out of date. Compile to update." : "";
       } else { state.pdf = null; download.hidden = true; buildStatus.textContent = "No PDF compiled."; }
     }
     function targetPath(name) { return (state.selectedDir ? state.selectedDir + "/" : "") + name; }
@@ -562,7 +564,7 @@
         }
         state.build = result.build_id; state.stale = result.stale || state.generation !== buildGeneration;
         await showPdf();
-        buildStatus.textContent = state.stale ? "Compilation succeeded; source changed during the build." : "Compilation succeeded.";
+        buildStatus.textContent = state.stale ? "Preview may be out of date. Compile to update." : "";
       } finally { compile.disabled = false; }
     });
     const download = el("a", "Download PDF"); download.hidden = true; download.download = "document.pdf";
@@ -581,8 +583,8 @@
       pages.querySelectorAll("canvas")[number - 1]?.scrollIntoView({ block: "start" });
     }
     pageNumberInput.addEventListener("change", navigatePage);
-    previewBar.append(button("Previous page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
-      pageNumberInput, button("Next page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
+    previewBar.append(iconButton("Previous page", "chevron-left", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
+      pageNumberInput, iconButton("Next page", "chevron-right", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
       button("−", async () => { state.scale = Math.max(.5, state.scale - .2); await renderPdf(); }), button("+", async () => { state.scale = Math.min(3, state.scale + .2); await renderPdf(); }), download);
     editorBody.append(source, toolsToggle, toolsShelf);
     treePane.append(treeHeader, dependencyStatus, installTools, tree);
