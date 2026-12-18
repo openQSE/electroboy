@@ -2,9 +2,10 @@
 .latex-pane { display:flex; flex-direction:column; min-width:180px; min-height:0; overflow:auto; border-right:1px solid #777; }
 .latex-tree { width:24%; flex:none; background:var(--theme-panel, #f8fbff); color:var(--theme-text, #1d3348); }
 .latex-editor-pane { width:38%; flex:none; }
-.latex-editor-body { position:relative; display:flex; flex:1; min-width:0; min-height:120px; overflow:hidden; }
-.latex-editor-body .pane-tools-toggle { top:8px; }
-.latex-editor-body .pane-tools-shelf { flex:none; min-width:0; max-width:min(520px, 70%); }
+.latex-editor-body, .latex-pdf-body { position:relative; display:flex; flex:1; min-width:0; min-height:0; overflow:hidden; }
+.latex-editor-body { min-height:120px; }
+.latex-editor-body .pane-tools-toggle, .latex-pdf-body .pane-tools-toggle { top:8px; }
+.latex-editor-body .pane-tools-shelf, .latex-pdf-body .pane-tools-shelf { flex:none; min-width:0; max-width:min(520px, 70%); }
 .latex-divider { width:6px; flex:none; cursor:col-resize; background:transparent; }
 .latex-divider:focus, .latex-divider:hover { background:var(--theme-accent, #1c7ed6); }
 .latex-preview { flex:1; min-width:260px; }
@@ -58,5 +59,7 @@
 .latex-output-panel { flex:none; min-height:0; overflow:auto; background:var(--terminal, var(--theme-panel, #151b29)); color:var(--terminal-text, var(--theme-text, #e7edf7)); }
 .latex-output-panel[hidden], .latex-output-resize[hidden] { display:none; }
 .latex-log { margin:0; padding:6px; white-space:pre-wrap; }
-.latex-pdf-pages { overflow:auto; flex:1; background:#555; text-align:center; }
+.latex-pdf-pages { overflow:auto; flex:1; min-width:0; min-height:0; background:var(--terminal, var(--theme-panel, #151b29)); text-align:center; }
 .latex-pdf-pages canvas { display:block; margin:12px auto; background:white; max-width:none; }
+.latex-pdf-download { min-height:30px; border:1px solid var(--theme-border, #364156); border-radius:5px; background:var(--theme-panel, #1d2638); color:var(--terminal-text, var(--theme-text, #e7edf7)); font-size:var(--ui-small-font-size, 13px); padding:4px 8px; text-decoration:none; }
+.latex-pdf-download[hidden] { display:none; }

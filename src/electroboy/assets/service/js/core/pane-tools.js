@@ -169,6 +169,9 @@
     const onResize = typeof options.onResize === "function"
       ? options.onResize
       : () => {};
+    const shouldHandleShortcut = typeof options.shouldHandleShortcut === "function"
+      ? options.shouldHandleShortcut
+      : () => true;
     const sections = new Map();
     let enabled = false;
     let open = false;
@@ -264,6 +267,7 @@
       if (
         !enabled
         || event.defaultPrevented
+        || !shouldHandleShortcut(event)
         || event.altKey
         || event.ctrlKey
         || event.metaKey

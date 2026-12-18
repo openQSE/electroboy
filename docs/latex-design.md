@@ -86,6 +86,9 @@ Each divider is draggable and keyboard accessible, with usable minimum pane
 widths. Pane resizing does not discard editor state. At narrow widths allow
 horizontal scrolling rather than hiding a pane. The PDF view supports page
 navigation, zoom, and scrolling. Show an empty state until a build succeeds.
+Its own Tools shelf contains zoom and download controls, and its shortcut
+applies when the PDF pane has focus. The preview background follows the pane
+theme while PDF pages remain white.
 
 Double-clicking an image in the tree opens it in the default image viewer on
 the machine running the ElectroBoy service. Launch the system's default file

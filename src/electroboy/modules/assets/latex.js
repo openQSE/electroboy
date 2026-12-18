@@ -392,27 +392,40 @@
     treeHeader.append(projectName, treeBar);
     main.addEventListener("change", () => localStorage.setItem("electroboy.latex.main:" + state.root, main.value));
     const editorBody = el("div", "", "latex-editor-body");
-    const toolsToggle = el("button", "Tools", "pane-tools-toggle");
-    toolsToggle.type = "button";
-    toolsToggle.setAttribute("aria-label", "Open editor tools");
-    toolsToggle.setAttribute("aria-expanded", "false");
-    const toolsShelf = el("aside", "", "pane-tools-shelf");
-    toolsShelf.id = "latex-editor-tools-" + Math.random().toString(36).slice(2);
-    toolsShelf.setAttribute("aria-label", "Editor tools");
-    toolsToggle.setAttribute("aria-controls", toolsShelf.id);
-    const toolsResize = el("div", "", "pane-tools-resize-handle");
-    const toolsHeader = el("header", "", "pane-tools-header");
-    const toolsClose = el("button", "×");
-    toolsClose.type = "button";
-    toolsClose.setAttribute("aria-label", "Close editor tools");
-    toolsHeader.append(el("span", "File tools"), toolsClose);
-    const toolPanel = el("div", "", "pane-tools-content");
-    toolsShelf.append(toolsResize, toolsHeader, toolPanel);
-    const tools = window.ElectroBoyPaneTools.create({
-      host: editorBody, shelf: toolsShelf, content: toolPanel,
-      toggleButton: toolsToggle, closeButton: toolsClose, resizeHandle: toolsResize,
-      storageKey: "electroboy.paneTools.latex.editor", side: "right",
-    });
+    const previewBody = el("div", "", "latex-pdf-body");
+    function isPdfShortcut(event) {
+      return event.target instanceof Node && previewPane.contains(event.target);
+    }
+    function createToolsShelf(body, name, title, shortcut) {
+      const accessibleName = name === "pdf" ? "PDF" : name;
+      const toggle = el("button", "Tools", "pane-tools-toggle");
+      toggle.type = "button";
+      toggle.setAttribute("aria-label", `Open ${accessibleName} tools`);
+      toggle.setAttribute("aria-expanded", "false");
+      const shelf = el("aside", "", "pane-tools-shelf");
+      shelf.id = `latex-${name}-tools-` + Math.random().toString(36).slice(2);
+      shelf.setAttribute("aria-label", `${name === "pdf" ? "PDF" : "Editor"} tools`);
+      toggle.setAttribute("aria-controls", shelf.id);
+      const resize = el("div", "", "pane-tools-resize-handle");
+      const header = el("header", "", "pane-tools-header");
+      const close = el("button", "×");
+      close.type = "button";
+      close.setAttribute("aria-label", `Close ${accessibleName} tools`);
+      header.append(el("span", title), close);
+      const content = el("div", "", "pane-tools-content");
+      shelf.append(resize, header, content);
+      const controller = window.ElectroBoyPaneTools.create({
+        host: body, shelf, content, toggleButton: toggle, closeButton: close,
+        resizeHandle: resize, storageKey: `electroboy.paneTools.latex.${name}`,
+        side: "right", shouldHandleShortcut: shortcut,
+      });
+      return { controller, toggle, shelf, content };
+    }
+    const editorTools = createToolsShelf(editorBody, "editor", "File tools",
+      (event) => !isPdfShortcut(event));
+    const pdfTools = createToolsShelf(previewBody, "pdf", "PDF tools", isPdfShortcut);
+    const tools = editorTools.controller;
+    const toolPanel = editorTools.content;
     function toolButton(label, handler, options = {}) {
       return window.ElectroBoyPaneTools.actionButton(label, () => {
         Promise.resolve().then(handler).catch(showError);
@@ -567,7 +580,26 @@
         buildStatus.textContent = state.stale ? "Preview may be out of date. Compile to update." : "";
       } finally { compile.disabled = false; }
     });
-    const download = el("a", "Download PDF"); download.hidden = true; download.download = "document.pdf";
+    const download = el("a", "", "pane-tool-action-button latex-pdf-download");
+    download.hidden = true; download.download = "document.pdf";
+    const downloadIcon = el("span", "", "pane-tool-button-icon-wrap");
+    downloadIcon.innerHTML = window.ElectroBoyPaneTools.iconSvg("download");
+    download.append(downloadIcon, el("span", "Download PDF", "pane-tool-button-label"));
+    const pdfView = pdfTools.controller.addSection("view", "View");
+    const pdfZoom = el("div", "", "pane-tool-zoom-row");
+    const pdfZoomLevel = el("span", `${Math.round(state.scale * 100)}%`, "pane-tool-zoom-level");
+    async function zoomPdf(delta) {
+      state.scale = Math.max(.5, Math.min(3, state.scale + delta));
+      pdfZoomLevel.textContent = `${Math.round(state.scale * 100)}%`;
+      await renderPdf();
+    }
+    pdfZoom.append(
+      toolButton("−", () => zoomPdf(-.2), { icon: "zoom-out", iconOnly: true, title: "Zoom PDF out" }),
+      pdfZoomLevel,
+      toolButton("+", () => zoomPdf(.2), { icon: "zoom-in", iconOnly: true, title: "Zoom PDF in" }),
+    );
+    pdfView.append(pdfZoom);
+    pdfTools.controller.addSection("actions", "Actions").append(download);
     editorBar.append(selected, button("Save", save), main,
       button("Select main", () => {
         const path = prompt("Project-relative main .tex file:", main.value || "main.tex");
@@ -584,9 +616,9 @@
     }
     pageNumberInput.addEventListener("change", navigatePage);
     previewBar.append(iconButton("Previous page", "chevron-left", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
-      pageNumberInput, iconButton("Next page", "chevron-right", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
-      button("−", async () => { state.scale = Math.max(.5, state.scale - .2); await renderPdf(); }), button("+", async () => { state.scale = Math.min(3, state.scale + .2); await renderPdf(); }), download);
-    editorBody.append(source, toolsToggle, toolsShelf);
+      pageNumberInput, iconButton("Next page", "chevron-right", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }));
+    editorBody.append(source, editorTools.toggle, editorTools.shelf);
+    previewBody.append(pages, pdfTools.toggle, pdfTools.shelf);
     treePane.append(treeHeader, dependencyStatus, installTools, tree);
     editorPane.append(editorBar, editorBody, status, outputResize, outputBar, outputPanel);
     function divider(pane, label) {
@@ -612,7 +644,7 @@
       });
       return bar;
     }
-    previewPane.append(previewBar, buildStatus, pages);
+    previewPane.append(previewBar, buildStatus, previewBody);
     workspace.append(treePane, divider(treePane, "Resize project tree"), editorPane,
       divider(editorPane, "Resize editor"), previewPane);
     host.replaceChildren(workspace); source.disabled = true; refreshTitle();
