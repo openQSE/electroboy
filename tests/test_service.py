@@ -205,6 +205,57 @@ class ServiceTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_latex_external_monitor_preserves_edits_and_rejects_stale_reads(self) -> None:
+        source = (ROOT / "src/electroboy/modules/assets/latex.js").read_text()
+        script = r'''
+const assert = require("assert");
+const sourceText = require("fs").readFileSync(0, "utf8");
+const code = sourceText.slice(sourceText.indexOf("    const dirty = () =>"),
+  sourceText.indexOf("    function refreshTitle()"));
+eval(`(async () => {
+  const state = {root:"/project", path:"main.tex", revision:"a", original:"old", build:"pdf"};
+  const source = {value:"old", selectionStart:2, selectionEnd:3, selectionDirection:"forward",
+    scrollTop:17, scrollLeft:4, setSelectionRange(s,e,d) {this.selection=[s,e,d]}};
+  const externalNotice = {hidden:true}, externalMessage = {textContent:""};
+  let stale = 0, refreshed = 0;
+  const markStale = () => stale++, refreshTitle = () => refreshed++;
+  let read = async () => ({revision:"b", text:"agent", encoding:"utf-8", line_ending:"\\n"});
+  const api = (...args) => read(...args);
+  ${code}
+  await monitorFile();
+  assert.equal(source.value, "agent"); assert.equal(state.revision, "b");
+  assert.deepEqual(source.selection, [2,3,"forward"]); assert.equal(source.scrollTop,17);
+  assert.equal(stale,1); assert.equal(refreshed,1);
+  source.value = "local";
+  read = async () => ({revision:"c", text:"external"});
+  await monitorFile(); await monitorFile();
+  assert.equal(source.value,"local"); assert.equal(state.revision,"b");
+  assert.equal(stale,2); assert.equal(externalNotice.hidden,false);
+  assert.match(externalMessage.textContent,/unsaved edits/);
+  read = async () => {throw Error("missing")};
+  await monitorFile(); assert.match(externalMessage.textContent,/missing/);
+  assert.equal(source.value,"local");
+  read = async () => ({revision:"b", text:"agent"});
+  await monitorFile(); assert.equal(externalNotice.hidden,true);
+  let resolve; read = () => new Promise(r => resolve=r);
+  source.value = state.original;
+  const pending = monitorFile(); source.value = "typing";
+  resolve({revision:"d",text:"disk"}); await pending;
+  assert.equal(source.value,"typing"); assert.equal(state.revision,"b");
+  const pending2 = monitorFile(); state.path = "other.tex";
+  resolve({revision:"e",text:"wrong"}); await pending2;
+  assert.equal(source.value,"typing");
+  state.path = "main.tex"; const pending3 = monitorFile(); monitorVersion++;
+  resolve({revision:"f",text:"stale"}); await pending3;
+  assert.equal(source.value,"typing");
+  monitorDisposed = true; await monitorFile();
+})().catch(error => {console.error(error); process.exitCode = 1;});`);
+'''
+        result = subprocess.run([shutil.which("node"), "-e", script], input=source,
+                                text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_document_open_picker_starts_at_project_root(self) -> None:
         page = read_service_text_asset("pane-window.html")
         script = r'''

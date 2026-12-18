@@ -59,7 +59,9 @@ Identify any other existing source-editor controls during implementation and
 preserve their applicable behavior. Show the active path, dirty state, save
 status, and errors. Protect unsaved edits when switching files, reopening a
 project, renaming or deleting the open file, or navigating away. Detect
-external changes before saving and ask the user how to resolve a conflict.
+external changes while a file is open. Refresh clean buffers automatically;
+preserve unsaved edits and offer a confirmed reload when changes conflict.
+Report missing or unreadable files without discarding the editor buffer.
 
 Attach a vertical Tools tab to the middle editor pane. It opens the shared
 resizable pane-tools shelf beside the source editor, using the File pane's

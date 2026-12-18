@@ -35,6 +35,16 @@
     source.wrap = "soft";
     source.setAttribute("aria-label", "LaTeX source editor");
     const status = el("div", "Open a project to begin.", "latex-status");
+    const externalNotice = el("div", "", "latex-status");
+    externalNotice.setAttribute("role", "status");
+    const externalMessage = el("span");
+    const reloadExternal = button("Reload from disk", async () => {
+      if (!state.path) return;
+      if (dirty() && !confirm("Discard unsaved changes and reload this file from disk?")) return;
+      await openFile(state.path, false, true);
+    });
+    externalNotice.append(externalMessage, reloadExternal);
+    externalNotice.hidden = true;
     const dependencyStatus = el("div", "Checking LaTeX tools…", "latex-status");
     const installTools = button("Install LaTeX tools", async () => {
       installTools.disabled = true;
@@ -188,6 +198,44 @@
         : "";
     }
     const dirty = () => Boolean(state.path && source.value !== state.original);
+    let monitorVersion = 0, monitorBusy = false, saveBusy = false, openBusy = 0, monitorDisposed = false;
+    let observedRevision = "";
+    function clearExternalNotice() {
+      externalNotice.hidden = true;
+      externalMessage.textContent = "";
+      observedRevision = "";
+    }
+    async function monitorFile() {
+      if (monitorDisposed || monitorBusy || saveBusy || openBusy || !state.root || !state.path) return;
+      monitorBusy = true;
+      const root = state.root, path = state.path, revision = state.revision, version = monitorVersion;
+      const current = () => !monitorDisposed && version === monitorVersion && !saveBusy && !openBusy &&
+        root === state.root && path === state.path && revision === state.revision;
+      try {
+        const result = await api("read", { root, path });
+        if (!current()) return;
+        if (result.revision === revision) { clearExternalNotice(); return; }
+        if (observedRevision !== result.revision) { observedRevision = result.revision; markStale(); }
+        if (dirty()) {
+          externalMessage.textContent = "This file changed on disk. Your unsaved edits are preserved. ";
+          externalNotice.hidden = false;
+          return;
+        }
+        const start = source.selectionStart, end = source.selectionEnd, direction = source.selectionDirection;
+        const top = source.scrollTop, left = source.scrollLeft;
+        state.revision = result.revision; state.original = result.text;
+        state.encoding = result.encoding; state.lineEnding = result.line_ending;
+        source.value = result.text;
+        source.setSelectionRange(start, end, direction);
+        source.scrollTop = top; source.scrollLeft = left;
+        clearExternalNotice(); refreshTitle();
+      } catch (error) {
+        if (!current()) return;
+        if (observedRevision !== null) { observedRevision = null; markStale(); }
+        externalMessage.textContent = "Cannot read this file on disk: " + (error.message || String(error)) + ". Your editor buffer is preserved. ";
+        externalNotice.hidden = false;
+      } finally { monitorBusy = false; }
+    }
     function refreshTitle() {
       selected.textContent = state.path ? state.path + (dirty() ? " *" : "") : "No file open";
       for (const item of toolPanel.querySelectorAll("button")) {
@@ -199,18 +247,23 @@
     }
     async function save() {
       if (!state.path || !dirty()) return true;
+      if (saveBusy) return false;
+      saveBusy = true; monitorVersion++;
       const text = source.value;
-      const result = await api("save", { path: state.path, revision: state.revision, text,
-        encoding: state.encoding, line_ending: state.lineEnding });
-      state.revision = result.revision;
-      state.original = text;
-      status.textContent = "Saved " + state.path;
-      refreshTitle();
-      return true;
+      const root = state.root, path = state.path;
+      try {
+        const result = await api("save", { path, root, revision: state.revision, text,
+          encoding: state.encoding, line_ending: state.lineEnding });
+        if (root === state.root && path === state.path) {
+          state.revision = result.revision; state.original = text;
+          clearExternalNotice(); status.textContent = "Saved " + state.path; refreshTitle();
+        }
+        return true;
+      } finally { saveBusy = false; monitorVersion++; }
     }
     async function canLeave() {
       if (!dirty()) return true;
-      if (confirm("Save changes to " + state.path + "?")) { await save(); return true; }
+      if (confirm("Save changes to " + state.path + "?")) return await save();
       return confirm("Discard the unsaved changes?");
     }
     if (toolbarHost && canPop && popOut) {
@@ -228,10 +281,18 @@
     async function openFile(path, remember = true, reload = false) {
       if (path === state.path && !reload) return;
       if (!reload && !await canLeave()) return;
-      const result = await api("read", { path });
+      const root = state.root, oldPath = state.path, buffer = source.value;
+      const version = ++monitorVersion;
+      openBusy++;
+      let result;
+      try { result = await api("read", { root, path }); }
+      finally { openBusy--; }
+      if (monitorDisposed || version !== monitorVersion || root !== state.root || oldPath !== state.path) return;
+      if (source.value !== buffer) { status.textContent = "File changed in the editor; try opening again."; return; }
       state.path = path; state.revision = result.revision; state.original = result.text;
       state.encoding = result.encoding; state.lineEnding = result.line_ending;
       source.value = result.text; source.disabled = false; refreshTitle();
+      clearExternalNotice();
       if (remember && state.history[state.historyIndex] !== path) {
         state.history = state.history.slice(0, state.historyIndex + 1);
         state.history.push(path); state.historyIndex = state.history.length - 1;
@@ -300,8 +361,19 @@
     }
     async function setProject(root, leaveConfirmed = false) {
       if (!leaveConfirmed && !await canLeave()) return;
-      const result = await api("open", { root });
+      const previousRoot = state.root, previousPath = state.path, buffer = source.value;
+      const version = ++monitorVersion;
+      openBusy++;
+      let result;
+      try { result = await api("open", { root }); }
+      finally { openBusy--; }
+      if (monitorDisposed || version !== monitorVersion) return;
+      if (state.root !== previousRoot || state.path !== previousPath || source.value !== buffer) {
+        status.textContent = "File changed in the editor; try opening the project again.";
+        return;
+      }
       state.root = result.root; state.path = ""; state.original = ""; state.revision = "";
+      clearExternalNotice();
       projectName.textContent = state.root.split(/[\\/]/).filter(Boolean).pop() || state.root;
       projectName.title = state.root;
       state.expanded = new Set([""]); state.selectedDir = ""; state.build = "";
@@ -416,7 +488,7 @@
       if (!path || !confirm("Delete " + path + " and everything inside it?")) return;
       if ((state.path === path || state.path.startsWith(path + "/")) && !await canLeave()) return;
       await api("delete", { path });
-      if (state.path === path || state.path.startsWith(path + "/")) { state.path = ""; source.value = ""; source.disabled = true; refreshTitle(); }
+      if (state.path === path || state.path.startsWith(path + "/")) { state.path = ""; source.value = ""; source.disabled = true; clearExternalNotice(); refreshTitle(); }
       if (main.value === path || main.value.startsWith(path + "/")) { main.remove(main.selectedIndex); main.selectedIndex = -1; localStorage.removeItem("electroboy.latex.main:" + state.root); }
       if (state.selectedDir === path || state.selectedDir.startsWith(path + "/")) state.selectedDir = "";
       markStale(); await renderTree();
@@ -564,8 +636,8 @@
     fileActions.append(toolButton("Open", () => openProject.click(), { className: "pane-tool-menu-button" }),
       toolButton("New", () => create(false), { className: "pane-tool-menu-button" }),
       toolButton("Save", save, { className: "pane-tool-menu-button" }),
-      toolButton("Close", async () => { if (await canLeave()) { state.path = ""; state.original = ""; source.value = ""; source.disabled = true; refreshTitle(); } }, { className: "pane-tool-menu-button" }),
-      toolButton("Refresh", async () => { if (state.path && await canLeave()) await openFile(state.path, false, true); }, { className: "pane-tool-menu-button" }));
+      toolButton("Close", async () => { if (await canLeave()) { state.path = ""; state.original = ""; source.value = ""; source.disabled = true; clearExternalNotice(); refreshTitle(); } }, { className: "pane-tool-menu-button" }),
+      toolButton("Refresh", async () => { if (state.path && (!dirty() || confirm("Discard unsaved changes and reload this file from disk?"))) await openFile(state.path, false, true); }, { className: "pane-tool-menu-button" }));
     fileMenu.append(fileActions);
     actions.append(fileMenu);
     search.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); find(event.shiftKey ? -1 : 1); } if (event.key === "Escape") { tools.close(); source.focus(); } });
@@ -689,7 +761,7 @@
     editorBody.append(source, editorTools.toggle, editorTools.shelf);
     previewBody.append(pages, pdfTools.toggle, pdfTools.shelf);
     treePane.append(treeHeader, dependencyStatus, installTools, tree);
-    editorPane.append(editorBar, editorBody, status, outputResize, outputBar, outputPanel);
+    editorPane.append(editorBar, editorBody, externalNotice, status, outputResize, outputBar, outputPanel);
     function divider(pane, label) {
       const bar = el("div", "", "latex-divider");
       bar.tabIndex = 0; bar.setAttribute("role", "separator");
@@ -748,6 +820,7 @@
           await setProject(previous, true);
         } else {
           state.root = ""; state.path = ""; state.original = ""; state.revision = "";
+          monitorVersion++; clearExternalNotice();
           state.build = ""; state.pdf = null; state.history = []; state.historyIndex = -1;
           source.value = ""; source.disabled = true; pages.replaceChildren();
           main.replaceChildren(); download.hidden = true;
@@ -760,8 +833,9 @@
       finally { syncingProject = false; }
     }
     window.addEventListener("focus", syncProject);
+    const monitorTimer = window.setInterval(monitorFile, 2000);
     window.addEventListener("beforeunload", (event) => { if (dirty()) { event.preventDefault(); event.returnValue = ""; } });
-    return { dispose() { window.removeEventListener("focus", syncProject); workspace.remove(); } };
+    return { dispose() { monitorDisposed = true; monitorVersion++; window.clearInterval(monitorTimer); window.removeEventListener("focus", syncProject); workspace.remove(); } };
   }
   window.ElectroBoyLatexPane = { mount };
   window.ElectroBoyFrontend.registerModule({ id: "latex", label: "LaTeX", panes: [{ id: "latex", label: "LaTeX", instance: true, restorable: true }], actions: {} });
