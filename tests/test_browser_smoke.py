@@ -244,6 +244,8 @@ window.fetch = async (_url, options) => {
   if (body.action === 'check') payload = {tools: {}};
   if (body.action === 'open') payload = {root:'/project', candidates:['main.tex']};
   if (body.action === 'read') payload = {text:'Hello world', revision:'rev', encoding:'utf-8', line_ending:'\\n'};
+  if (body.action === 'save') payload = {revision:'new-rev'};
+  if (body.action === 'compile') payload = {ok:false, log:'Compiler error details', diagnostics:[]};
   if (body.action === 'list') payload = {entries: body.path
     ? [{name:'intro.tex', path:'chapters/intro.tex', directory:false}]
     : [{name:'chapters', path:'chapters', directory:true},
@@ -304,6 +306,22 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
   if (source.value !== 'Greetings world') throw Error('replace failed');
   shelf.querySelector('[aria-label="Increase font size"]').click(); await pause();
   if (source.style.fontSize !== '15px') throw Error('font control failed');
+  const output = document.querySelector('.latex-output-panel');
+  let outputToggle = document.querySelector('.latex-output-toggle');
+  if (!output.hidden || outputToggle.getAttribute('aria-expanded') !== 'false') throw Error('output initial state');
+  outputToggle.click();
+  if (output.hidden) throw Error('output expansion failed');
+  const resize = document.querySelector('.latex-output-resize');
+  const beforeHeight = parseInt(output.style.height, 10);
+  resize.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowUp', bubbles:true, cancelable:true}));
+  if (parseInt(output.style.height, 10) <= beforeHeight) throw Error('output resize failed');
+  outputToggle.click();
+  if (!output.hidden) throw Error('output collapse failed');
+  [...document.querySelectorAll('button')].find(button => button.textContent === 'Compile').click();
+  await pause(); await pause();
+  if (output.hidden || !output.textContent.includes('Compiler error details')) throw Error('failed build output hidden');
+  outputToggle.click(); outputToggle.click();
+  if (output.hidden || !output.textContent.includes('Compiler error details')) throw Error('output not retained');
   document.body.dataset.result = 'passed';
 })().catch(error => {document.body.dataset.result = error.message;});
 </script></body></html>"""

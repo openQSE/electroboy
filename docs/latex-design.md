@@ -42,6 +42,10 @@ must not decode or overwrite them as text.
 
 The editor opens text files from the tree, including `.tex`, `.bib`, `.sty`,
 and `.cls` files. Preserve their contents and encoding on ordinary edits.
+Use the active pane colors for the source editor. A bottom Build output panel
+shows the compiler log and diagnostics. Its tab expands or collapses the panel,
+and a horizontal divider resizes it. Remember the panel's size and visibility.
+Open it automatically when compilation fails so diagnostics remain visible.
 Provide the applicable controls of the existing Markdown **source** editor,
 including save, font size, and find and replace, using shared mechanisms where
 practical. Markdown-specific rich formatting must not rewrite LaTeX source.

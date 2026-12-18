@@ -50,6 +50,79 @@
     const buildStatus = el("div", "No PDF compiled.", "latex-status");
     const log = el("pre", "", "latex-log");
     const diagnosticList = el("div");
+    const outputPanel = el("section", "", "latex-output-panel");
+    outputPanel.id = "latex-build-output-" + Math.random().toString(36).slice(2);
+    outputPanel.setAttribute("aria-label", "Build output");
+    const outputBar = el("div", "", "latex-output-bar");
+    const outputToggle = el("button", "+", "latex-output-toggle");
+    outputToggle.type = "button";
+    outputToggle.setAttribute("aria-controls", outputPanel.id);
+    const outputResize = el("div", "", "latex-output-resize");
+    outputResize.tabIndex = 0;
+    outputResize.setAttribute("role", "separator");
+    outputResize.setAttribute("aria-label", "Resize build output");
+    outputResize.setAttribute("aria-orientation", "horizontal");
+    const outputStateKey = "electroboy.latex.output.open";
+    const outputHeightKey = "electroboy.latex.output.height";
+    let outputExpanded = false;
+    let outputHeight = 160;
+    try {
+      outputExpanded = localStorage.getItem(outputStateKey) === "true";
+      const savedHeight = Number(localStorage.getItem(outputHeightKey));
+      if (Number.isFinite(savedHeight) && savedHeight >= 80) outputHeight = savedHeight;
+    } catch (_error) { /* Output controls still work without browser storage. */ }
+    function setOutputExpanded(expanded, remember = true) {
+      outputExpanded = expanded;
+      outputPanel.hidden = !expanded;
+      outputResize.hidden = !expanded;
+      outputToggle.textContent = expanded ? "−" : "+";
+      outputToggle.setAttribute("aria-expanded", String(expanded));
+      const label = expanded ? "Collapse build output" : "Expand build output";
+      outputToggle.setAttribute("aria-label", label);
+      outputToggle.title = label;
+      if (remember) {
+        try { localStorage.setItem(outputStateKey, String(expanded)); } catch (_error) { /* Optional persistence. */ }
+      }
+    }
+    function setOutputHeight(value, remember = true) {
+      const available = editorPane.clientHeight || 480;
+      const maximum = Math.max(80, available - 190);
+      outputHeight = Math.max(80, Math.min(maximum, value));
+      outputPanel.style.height = outputHeight + "px";
+      outputResize.setAttribute("aria-valuemin", "80");
+      outputResize.setAttribute("aria-valuemax", String(Math.round(maximum)));
+      outputResize.setAttribute("aria-valuenow", String(Math.round(outputHeight)));
+      if (remember) {
+        try { localStorage.setItem(outputHeightKey, String(outputHeight)); } catch (_error) { /* Optional persistence. */ }
+      }
+    }
+    outputToggle.addEventListener("click", () => setOutputExpanded(!outputExpanded));
+    outputResize.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        setOutputHeight(outputHeight + (event.key === "ArrowUp" ? 10 : -10));
+      }
+    });
+    outputResize.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const startY = event.clientY;
+      const startHeight = outputPanel.getBoundingClientRect().height;
+      outputResize.setPointerCapture(event.pointerId);
+      const move = (next) => setOutputHeight(startHeight + startY - next.clientY, false);
+      const finish = () => {
+        outputResize.removeEventListener("pointermove", move);
+        outputResize.removeEventListener("pointerup", finish);
+        outputResize.removeEventListener("pointercancel", finish);
+        setOutputHeight(outputHeight);
+      };
+      outputResize.addEventListener("pointermove", move);
+      outputResize.addEventListener("pointerup", finish);
+      outputResize.addEventListener("pointercancel", finish);
+    });
+    outputBar.append(outputToggle, el("span", "Build output"));
+    outputPanel.append(diagnosticList, log);
+    setOutputExpanded(outputExpanded, false);
     const pages = el("div", "", "latex-pdf-pages");
     const pageNumberInput = input("PDF page", "number");
     pageNumberInput.min = "1"; pageNumberInput.value = "1";
@@ -475,6 +548,7 @@
         for (const diagnostic of result.diagnostics || []) diagnosticList.append(button(diagnostic.path + ":" + diagnostic.line + " " + diagnostic.message, () => gotoDiagnostic(diagnostic)));
         if (!result.ok) {
           buildStatus.textContent = "Compilation failed. See diagnostics and build log.";
+          setOutputExpanded(true);
           if (result.diagnostics?.length) await gotoDiagnostic(result.diagnostics[0]);
           return;
         }
@@ -503,7 +577,8 @@
       pageNumberInput, button("Next page", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }),
       button("−", async () => { state.scale = Math.max(.5, state.scale - .2); await renderPdf(); }), button("+", async () => { state.scale = Math.min(3, state.scale + .2); await renderPdf(); }), download);
     editorBody.append(source, toolsToggle, toolsShelf);
-    treePane.append(treeHeader, dependencyStatus, installTools, tree); editorPane.append(editorBar, editorBody, status, diagnosticList, log);
+    treePane.append(treeHeader, dependencyStatus, installTools, tree);
+    editorPane.append(editorBar, editorBody, status, outputResize, outputBar, outputPanel);
     function divider(pane, label) {
       const bar = el("div", "", "latex-divider");
       bar.tabIndex = 0; bar.setAttribute("role", "separator");
@@ -531,6 +606,7 @@
     workspace.append(treePane, divider(treePane, "Resize project tree"), editorPane,
       divider(editorPane, "Resize editor"), previewPane);
     host.replaceChildren(workspace); source.disabled = true; refreshTitle();
+    setOutputHeight(outputHeight, false);
     state.font = Number(localStorage.getItem("electroboy.latex.font")) || 14; font(0);
     checkDependencies().catch((error) => { dependencyStatus.textContent = "Tool check failed: " + (error.message || String(error)); });
     const previousProject = localStorage.getItem("electroboy.latex.project");
