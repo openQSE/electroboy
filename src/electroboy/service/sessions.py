@@ -24,7 +24,8 @@ from uuid import uuid4
 
 from electroboy.models import utc_now
 
-TERMINAL_SUBMIT_DELAY_SECONDS = 0.08
+# Codex treats Enter as part of a paste burst for 120 ms after receiving text.
+TERMINAL_SUBMIT_DELAY_SECONDS = 0.2
 MIN_TERMINAL_COLUMNS = 20
 MAX_TERMINAL_COLUMNS = 1000
 MIN_TERMINAL_ROWS = 5
