@@ -83,7 +83,7 @@
     const current = state();
     current.projectBrowserActivatesSelection = false;
     if (!current.activeProjectRoot) {
-      runtimeApi.notifications.appendOutput("activate a project first\n", "error");
+      runtimeApi.notifications.showBlockedAction("Activate a project first.");
       return;
     }
     const popup = window.open(
@@ -100,7 +100,7 @@
     const current = state();
     current.projectBrowserActivatesSelection = false;
     if (!current.activeProjectRoot) {
-      runtimeApi.notifications.appendOutput("activate a project first\n", "error");
+      runtimeApi.notifications.showBlockedAction("Activate a project first.");
       return;
     }
     const popup = window.open(

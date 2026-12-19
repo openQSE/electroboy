@@ -5168,6 +5168,21 @@
       return window.ElectroBoyFrontend.invokeModule("project-shell", "sendProjectShellResize", ...args);
     }
 
+    function showBlockedAction(message) {
+      let notice = document.getElementById("blocked-action-notice");
+      if (!notice) {
+        notice = document.createElement("div");
+        notice.id = "blocked-action-notice";
+        notice.className = "blocked-action-notice";
+        notice.setAttribute("role", "alert");
+        document.body.appendChild(notice);
+      }
+      notice.textContent = String(message).trim();
+      notice.hidden = false;
+      window.clearTimeout(showBlockedAction.timer);
+      showBlockedAction.timer = window.setTimeout(() => { notice.hidden = true; }, 6000);
+    }
+
     function appendOutput(text, className = "") {
       if (terminal) {
         writeTerminalOutput(terminal, formatTerminalMessage(text, className));
@@ -9407,6 +9422,7 @@
       },
       notifications: {
         appendOutput,
+        showBlockedAction,
       },
       project: {
         update: updateProjectState,

@@ -898,10 +898,11 @@
 
     async function approveRequirementsStage(skipApproval = false) {
       if (!activeProjectRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       if (currentWorkflowStage !== "requirements") {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       if (!await confirmStageCompletion(
@@ -959,7 +960,7 @@
       choice = null,
     ) {
       if (!activeProjectRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       hideStageMenus();
@@ -1184,7 +1185,7 @@
 
     async function startAdHocAgent(options = {}) {
       if (!activationRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       let choice = { providerSessionId: "" };
@@ -1239,6 +1240,7 @@
 
     async function startRequirementsAgent() {
       if (currentWorkflowStage !== "requirements") {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       let choice;
@@ -1265,6 +1267,7 @@
 
     async function startDesignAgent() {
       if (currentWorkflowStage !== "design") {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       let choice;
@@ -1287,10 +1290,11 @@
 
     async function completeDesignAgent() {
       if (!activeProjectRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       if (currentWorkflowStage !== "design") {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       if (!await confirmStageCompletion("Design", "Design review", false)) {
@@ -1314,6 +1318,7 @@
 
     async function startAutomaticDesignReviewAgent() {
       if (currentWorkflowStage !== "design-review") {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       designReviewInteractive = false;
@@ -1329,6 +1334,7 @@
 
     async function startInteractiveDesignReviewAgent() {
       if (currentWorkflowStage !== "design-review") {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       let choice;
@@ -1377,10 +1383,11 @@
 
     async function approveDesignReviewStage(skipApproval = false) {
       if (!activeProjectRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       if (currentWorkflowStage !== "design-review") {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       if (!await confirmStageCompletion(
@@ -1426,6 +1433,7 @@
 
     async function startGenericStageAgent(stage, label, acceptsInput = true) {
       if (currentWorkflowStage !== stage) {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       let choice = null;
@@ -1474,10 +1482,11 @@
 
     async function approveGenericStage(stage, label, skipApproval = false) {
       if (!activeProjectRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       if (currentWorkflowStage !== stage) {
+        runtimeApi.notifications.showBlockedAction(activeProjectRoot ? "This action is unavailable in the current workflow stage." : "Activate a project first.");
         return;
       }
       if (!await confirmStageCompletion(

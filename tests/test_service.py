@@ -1120,6 +1120,14 @@ eval(`${code}
             "css/workflows/creative-writing.css", modules, workflows
         )
 
+        self.assertIn('notice.setAttribute("role", "alert")', app)
+        self.assertIn('notice.textContent = String(message).trim()', app)
+        self.assertIn('showBlockedAction,', app)
+        self.assertIn('.blocked-action-notice {', shell_css)
+        self.assertIn('padding: 1rem 1.25rem;', shell_css)
+        for asset in (software, creative, file_browser, project_shell):
+            self.assertIn('showBlockedAction("Activate a project first.")', asset)
+
         self.assertIn("bindRuntime(nextRuntime)", registry)
         self.assertIn("invokeWorkflow(id, action, ...args)", registry)
         self.assertIn("invokeModule(id, action, ...args)", registry)

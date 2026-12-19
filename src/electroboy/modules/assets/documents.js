@@ -1526,7 +1526,7 @@
 
     async function startCreativeWritingAgent(target = DEFAULT_DOCUMENT_TARGETS[0]) {
       if (!runtimeState.activeProjectRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       const documentTarget = target || DEFAULT_DOCUMENT_TARGETS[0];
@@ -1557,7 +1557,7 @@
 
     async function startDocumentationAgent(target = DEFAULT_DOCUMENT_TARGETS[0]) {
       if (!runtimeState.activeProjectRoot) {
-        appendOutput("activate a project first\n", "error");
+        runtimeApi.notifications.showBlockedAction("Activate a project first.");
         return;
       }
       const documentTarget = target || DEFAULT_DOCUMENT_TARGETS[0];

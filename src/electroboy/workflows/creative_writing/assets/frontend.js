@@ -719,7 +719,7 @@
     bindRuntime(runtime);
     const state = runtime.getState();
     if (!state.activeProjectRoot || !state.contextId) {
-      appendOutput("activate a project first\n", "error");
+      runtimeApi.notifications.showBlockedAction("Activate a project first.");
       return;
     }
     const scope = options.scope === "document" ? "document" : "general";

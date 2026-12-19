@@ -252,7 +252,7 @@
   async function startProjectShell(runtime) {
     const state = shellState(runtime);
     if (!state.activeProjectRoot || !state.contextId) {
-      runtime.notifications.appendOutput("activate a project first\n", "error");
+      runtime.notifications.showBlockedAction("Activate a project first.");
       return;
     }
     const contextParameters = runtime.http.contextParameters();

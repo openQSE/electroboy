@@ -1208,7 +1208,7 @@
 
   async function clearCourseCache() {
     if (!activeProjectRoot && !activationRoot) {
-      setStatus("Activate a project first.", "error");
+      runtimeApi.notifications.showBlockedAction("Activate a project first.");
       return;
     }
     nav.clearCache.disabled = true;
@@ -1248,11 +1248,11 @@
 
   async function generateCourse(options = {}) {
     if (!activeProjectRoot && !activationRoot) {
-      setStatus("Activate a project first.", "error");
+      runtimeApi.notifications.showBlockedAction("Activate a project first.");
       return;
     }
     if (!learnerInitialized()) {
-      setStatus("Initialize learning context first.", "error");
+      runtimeApi.notifications.showBlockedAction("Initialize learning context first.");
       return;
     }
     const mode = normalizeCourseMode(options.mode || courseMode);
@@ -1262,7 +1262,7 @@
       selectedModuleTarget = String(target || "");
     }
     if (mode !== "architecture" && !target) {
-      setStatus(`${modeLabel(mode)} target required.`, "error");
+      runtimeApi.notifications.showBlockedAction(`${modeLabel(mode)} target required.`);
       return;
     }
     setGenerating(true);
@@ -1387,9 +1387,13 @@
 
   async function startTutor(runtime, options = {}) {
     bindRuntime(runtime);
+    if (!activeProjectRoot && !activationRoot) {
+      runtime.notifications.showBlockedAction("Activate a project first.");
+      return null;
+    }
     const walkthrough = learnerState.currentWalkthrough;
     if (!walkthrough) {
-      setStatus("Generate a course first.", "error");
+      runtime.notifications.showBlockedAction("Generate a course first.");
       return null;
     }
     const agentBinary = await window.ElectroBoyAgentPaneTools.chooseAgentForLaunch(

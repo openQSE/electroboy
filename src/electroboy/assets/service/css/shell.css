@@ -3031,3 +3031,19 @@
   background: var(--theme-accent, #155da0);
   border-color: var(--theme-accent, #155da0);
 }
+
+.blocked-action-notice {
+  position: fixed;
+  z-index: 10000;
+  top: 1rem;
+  right: 1rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--theme-error, #b42318);
+  border-radius: 0.5rem;
+  background: #68232c;
+  color: #fff;
+  box-shadow: 0 4px 18px #0005;
+  overflow-wrap: anywhere;
+}
+.blocked-action-notice[hidden] { display: none; }
