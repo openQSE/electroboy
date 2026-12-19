@@ -1187,6 +1187,15 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
       min-height: 100%;
     }}
 
+    body.rich-markdown-mode .markdown-editor.source-mode {{
+      display: block;
+    }}
+
+    .rich-toolbar[hidden],
+    .rich-editor-surface[hidden] {{
+      display: none;
+    }}
+
     .rich-toolbar {{
       display: flex;
       flex-wrap: wrap;
@@ -1297,6 +1306,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
           <option value="test">Test case</option>
         </select>
         <button id="addRecord" type="button">Add record</button>
+        <button id="toggleMarkdownMode" type="button" hidden disabled>Markdown</button>
         <button id="saveArtifact" class="primary" type="button" disabled>Save</button>
       </div>
     </header>
@@ -1327,6 +1337,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     const recordType = document.getElementById("recordType");
     const addRecord = document.getElementById("addRecord");
     const saveArtifact = document.getElementById("saveArtifact");
+    const toggleMarkdownMode = document.getElementById("toggleMarkdownMode");
     const statusLine = document.getElementById("status");
     const editorMeta = document.getElementById("editorMeta");
     let records = Array.isArray(EDIT_DATA.records)
@@ -1338,6 +1349,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     let richMarkdownEditor = null;
     let richToolbar = null;
     let richEditorLoading = false;
+    let markdownSourceMode = false;
     let editorFontSize = clampEditorFontSize(EDIT_DATA.editor_font_size || 16);
 
     const GENERATED_FIELDS = new Set([
@@ -1689,12 +1701,6 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     }}
 
     function markdownValue() {{
-      if (
-        richMarkdownEditor &&
-        typeof richMarkdownEditor.getMarkdown === "function"
-      ) {{
-        return richMarkdownEditor.getMarkdown();
-      }}
       return markdownTextarea ? markdownTextarea.value : "";
     }}
 
@@ -1704,7 +1710,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
         markdownTextarea.value = nextValue;
       }}
       if (
-        richMarkdownEditor &&
+        !markdownSourceMode && richMarkdownEditor &&
         richMarkdownEditor.commands &&
         typeof richMarkdownEditor.commands.setContent === "function"
       ) {{
@@ -1736,6 +1742,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
       wrapper.className = "markdown-editor";
       if (RICH_EDITOR_ENABLED) {{
         wrapper.classList.add("rich-markdown-editor", "rich-fallback");
+        toggleMarkdownMode.hidden = false;
       }}
       const textarea = document.createElement("textarea");
       textarea.id = "markdownSource";
@@ -1930,7 +1937,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
               artifact: EDIT_DATA.artifact,
               path: EDIT_DATA.path || "",
               markdown: collectMarkdownDocument(),
-              wrap_column: Number(EDIT_DATA.wrap_column || 0),
+              wrap_column: markdownSourceMode ? 0 : Number(EDIT_DATA.wrap_column || 0),
             }};
         const response = await fetch(contextUrl("/api/artifacts/edit"), {{
           method: "POST",
@@ -2011,7 +2018,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     }}
 
     function findEditorSelection(options = {{}}) {{
-      if (!markdownTextarea || richMarkdownEditor) {{
+      if (!markdownTextarea || (richMarkdownEditor && !markdownSourceMode)) {{
         return null;
       }}
       const query = String(options.query || "");
@@ -2054,7 +2061,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     }}
 
     function richEditorSelectionBounds() {{
-      if (!richMarkdownEditor || !richMarkdownEditor.view) {{
+      if (markdownSourceMode || !richMarkdownEditor || !richMarkdownEditor.view) {{
         return null;
       }}
       const selection = window.getSelection();
@@ -2098,7 +2105,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     }}
 
     function nextRichEditorMatch(query, matchCase) {{
-      if (!richMarkdownEditor) {{
+      if (markdownSourceMode || !richMarkdownEditor) {{
         return null;
       }}
       const matches = [];
@@ -2125,7 +2132,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     }}
 
     function replaceRichEditorSelection(query, replacement, matchCase) {{
-      if (!richMarkdownEditor) {{
+      if (markdownSourceMode || !richMarkdownEditor) {{
         return false;
       }}
       let bounds = richEditorSelectionBounds();
@@ -2371,6 +2378,26 @@ def _rich_markdown_editor_script() -> str:
       }
     }
 
+    function setMarkdownSourceMode(sourceMode, wrapper, surface) {
+      if (!richMarkdownEditor || !markdownTextarea) return;
+      if (!sourceMode) {
+        richMarkdownEditor.commands.setContent(markdownTextarea.value, {
+          contentType: "markdown",
+          emitUpdate: false,
+        });
+      }
+      markdownSourceMode = sourceMode;
+      wrapper.classList.toggle("source-mode", sourceMode);
+      richToolbar.hidden = sourceMode;
+      surface.hidden = sourceMode;
+      markdownTextarea.hidden = !sourceMode;
+      toggleMarkdownMode.textContent = sourceMode ? "Formatted" : "Markdown";
+      toggleMarkdownMode.setAttribute("aria-label", sourceMode
+        ? "Switch to formatted editing" : "Switch to Markdown source editing");
+      if (sourceMode) markdownTextarea.focus();
+      else richMarkdownEditor.commands.focus();
+    }
+
     async function initializeRichMarkdownEditor(wrapper, surface) {
       if (!RICH_EDITOR_ENABLED || richEditorLoading) {
         return;
@@ -2429,7 +2456,7 @@ def _rich_markdown_editor_script() -> str:
           },
           onUpdate: () => {
             if (markdownTextarea) {
-              markdownTextarea.value = markdownValue();
+              markdownTextarea.value = richMarkdownEditor.getMarkdown();
             }
             markDirty();
           },
@@ -2441,6 +2468,10 @@ def _rich_markdown_editor_script() -> str:
           markdownTextarea.hidden = true;
         }
         wrapper.classList.remove("rich-fallback");
+        toggleMarkdownMode.disabled = false;
+        toggleMarkdownMode.setAttribute("aria-label", "Switch to Markdown source editing");
+        toggleMarkdownMode.onclick = () =>
+          setMarkdownSourceMode(!markdownSourceMode, wrapper, surface);
         setStatus("");
         updateRichToolbarState();
       } catch (error) {
