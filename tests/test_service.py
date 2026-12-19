@@ -5274,6 +5274,8 @@ run("/project", () => "/gone", async path => {
         self.assertIn('id="saveArtifact"', page)
         self.assertIn("body.markdown-mode .editor-header", page)
         self.assertIn("body.markdown-mode .markdown-editor", page)
+        self.assertIn("flex: 1 1 auto;\n      min-height: 0;", page)
+        self.assertIn("flex-direction: column;\n      gap: 0;", page)
         self.assertIn('textarea.addEventListener("input", markDirty);', page)
         self.assertIn('"wrap_column": 0', page)
         self.assertIn("replaceSelection: replaceEditorSelection", page)

@@ -895,7 +895,9 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     }}
 
     body.markdown-mode main {{
-      display: block;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
       width: 100%;
       height: 100%;
       max-width: none;
@@ -991,9 +993,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
     }}
 
     body.markdown-mode .editor-header {{
-      position: sticky;
-      top: 0;
-      z-index: 3;
+      flex: none;
       border-width: 0 0 1px;
       border-radius: 0;
     }}
@@ -1027,7 +1027,8 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
 
     body.markdown-mode .records {{
       display: block;
-      height: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
     }}
 
     details.record-editor > summary {{
