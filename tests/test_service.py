@@ -5024,6 +5024,34 @@ run("/project", () => "/gone", async path => {
         self.assertIn('src="https://example.com/remote.png"', page)
         self.assertIn('src="data:image/png;base64,AA=="', page)
 
+    def test_document_target_embeds_html_in_isolated_viewer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "demo.html").write_text("<script>demo()</script>", encoding="utf-8")
+            target = root / "README.md"
+            target.write_text("![Demo](demo.html) ![Image](photo.png)", encoding="utf-8")
+            page, status = document_target_html(
+                root, "README.md", embedded=True, asset_context={"context_id": "test"}
+            )
+            self.assertEqual(status, HTTPStatus.OK)
+            self.assertIn("data-html-preview=", page)
+            self.assertNotIn("demo()", page)
+            self.assertIn("image_path=photo.png", page)
+            self.assertNotIn("image_path=demo.html", page)
+            self.assertIn("/assets/service/js/modules/html-preview.js", page)
+            target.write_text("[Demo](demo.html)", encoding="utf-8")
+            page, _ = document_target_html(root, "README.md")
+            self.assertNotIn("html-preview.js", page)
+
+        viewer = read_service_text_asset("js/modules/html-preview.js")
+        self.assertIn('frame.setAttribute("sandbox", "allow-scripts")', viewer)
+        self.assertNotIn("allow-same-origin", viewer)
+        self.assertIn("default-src 'none'", viewer)
+        self.assertIn("event.source !== frame.contentWindow", viewer)
+        self.assertIn("new ResizeObserver(fit)", viewer)
+        self.assertIn("window.open(", viewer)
+        self.assertIn("popup.opener = null", viewer)
+
     def test_document_target_renderer_handles_code_fences_and_mermaid(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

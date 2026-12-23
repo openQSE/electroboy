@@ -208,6 +208,7 @@ def built_in_frontend_bundles() -> tuple[FrontendBundle, ...]:
             assets=(
                 "js/modules/document-navigation.js",
                 "js/modules/documents.js",
+                "js/modules/html-preview.js",
                 "js/modules/file-pane-tools.js",
             ),
         ),
@@ -468,6 +469,7 @@ def _contributed_assets(
             "assets",
             "documents.js",
         ),
+        ("js/modules/html-preview.js", "electroboy.modules", "assets", "html-preview.js"),
         ("js/modules/binder.js", "electroboy.modules", "assets", "binder.js"),
         (
             "js/modules/corkboard.js",
