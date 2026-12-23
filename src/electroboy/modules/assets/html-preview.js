@@ -56,12 +56,25 @@
     });
 
     if (!preview) return;
-    addEventListener("load", () => {
+    addEventListener("load", function preparePreview() {
       const drawings = document.querySelectorAll("main svg[viewBox]");
       const drawing = drawings[0];
-      const target = document.querySelector("[data-electroboy-preview]") ||
-        (drawings.length === 1 && drawing.viewBox.baseVal.width >= 400 &&
-          drawing.getBoundingClientRect().width >= innerWidth / 2 ? drawing : null);
+      // A hidden pane may have a viewport before its body has layout bounds.
+      let target = document.querySelector("[data-electroboy-preview]");
+      if (!target && drawings.length === 1 && drawing.viewBox.baseVal.width >= 400) {
+        const width = drawing.getBoundingClientRect().width;
+        if (width ? width >= innerWidth / 2 : drawing.getAttribute("width") === "100%") {
+          target = drawing;
+        } else if (!document.body.offsetWidth) {
+          const pending = new ResizeObserver(() => {
+            if (!document.body.offsetWidth) return;
+            pending.disconnect();
+            preparePreview();
+          });
+          pending.observe(document.body);
+          return;
+        }
+      }
       const style = document.createElement("style");
       style.textContent = "html { overflow: hidden !important }";
       if (target) {
