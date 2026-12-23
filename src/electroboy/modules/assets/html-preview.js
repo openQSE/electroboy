@@ -125,6 +125,7 @@
       }
       const observer = new ResizeObserver(fit);
       observer.observe(host);
+      fit();
       addEventListener("message", receive);
       addEventListener("pagehide", (event) => {
         if (event.persisted) return;
