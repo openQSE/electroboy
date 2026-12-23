@@ -1,6 +1,6 @@
 # Embedding interactive HTML in the Markdown file pane
 
-Design proposal. The browser renders the HTML. ElectroBoy supplies the project file, presentation settings and window controls.
+The browser renders the HTML. ElectroBoy supplies the project file, presentation settings and window controls.
 
 ## Author experience
 
@@ -57,7 +57,7 @@ Authors can consume the theme variables directly. Hard-coded styles, canvas draw
 
 - Inspected the existing document frames, Markdown asset registration, Mermaid popup and theme subscription API. The outer frames already host document pages. Their broader permissions make them unsuitable for directly executing project HTML.
 - Loaded a temporary instrumented copy of `../qec-workflows/docs/qec-execution-layers.html` in Chrome 159 using native srcdoc, a script-only sandbox and restrictive resource policy. Show all increased visible nodes from 5 to 14. Zoom in produced 120%. The frame had an opaque origin and could not read the parent document.
-- With temporary preview styles targeting the sample drawing, separate loads at 360, 720 and 900 CSS pixels produced matching SVG and document widths. This verifies the sizing approach for this sample. Live divider dragging and generic SVG selection remain integration tests.
+- With temporary preview styles targeting the sample drawing, separate loads at 360, 720 and 900 CSS pixels produced matching SVG and document widths. This verifies the sizing approach for this sample. The integration checks below cover resizing with the viewer installed.
 - Ran the existing document renderer and image regressions. All 10 selected tests passed. These establish a baseline for existing behavior.
 
 ```bash
@@ -70,3 +70,18 @@ PYTHONPATH=src python3 -m pytest tests/test_service.py -q -k 'document_target_re
 1. Add target resolution and tests for nested paths, missing files, invalid text, traversal, symlinks, ordinary links, images, code and Mermaid.
 2. Add the shared viewer and both hosts. Test a plain report, a multi-chart dashboard and the QEC page. Check blocked popups, isolation, rejected messages, resource restrictions and cleanup. Add asset assertions in `tests/test_service.py`.
 3. Validate in attached and detached panes. Drag the divider in both directions, hide and restore the pane, and check for clipping, reloads and document overflow. Open by mouse and keyboard. Toggle layers and arrows, zoom, pan and change schemes while checking state and contrast. Close and reopen the popup, then rerun the document and Mermaid regressions.
+
+## Implementation verification
+
+The viewer uses a 1280 CSS pixel layout for inline pages, with a 4096 pixel height limit before scaling. The full window keeps the application’s own scrolling. Authors can mark a preview target with `data-electroboy-preview`. The automatic SVG selection requires a single SVG with a viewBox inside `main`, a viewBox width of at least 400 units and a displayed width of at least half the frame.
+
+The service and resolver suites passed 267 tests and 11 subtests. A separate Chrome smoke test verifies that a scripted page runs with an opaque origin, selects the SVG and receives the initial theme.
+
+```bash
+source .electroboy/bin/activate
+export PYTHONPATH=src
+python3 -m pytest tests/test_service.py tests/test_html_previews.py -q
+python3 -m pytest tests/test_browser_smoke.py -q -k markdown_html_preview
+```
+
+A Chrome session against the ElectroBoy document endpoint used a temporary project with the QEC file and a two-chart report. The QEC preview fit content widths of 357, 912 and 1042 pixels without reloading. Hiding and restoring the preview preserved the document. Mouse and keyboard activation, reopening, individual arrow toggles, Show all, zoom and middle-button panning worked. Switching among Light, Dracula and ElectroBoy Dark preserved the active selection and zoom. The popup remained interactive after the original page closed. A separate nested-frame check used the file pane sandbox permissions.

@@ -98,6 +98,25 @@ after installing fonts to refresh the list. If Fontconfig is unavailable, the
 picker offers common browser fonts; a saved font missing on another server uses
 a fallback. Font choice is stored per node and inherited by new children.
 
+To embed a self-contained HTML file in a Markdown document, use a relative
+image reference. For example, place both files in the same directory and write
+
+```markdown
+![QEC execution layers](qec-execution-layers.html)
+```
+
+The preview fits the text column as you resize the file pane. Click it or
+focus it and press Enter or Space to open the full interactive page in a
+separate window. A regular Markdown link remains a link.
+
+The HTML file must be UTF-8 and inside the active project. Include scripts,
+styles and data in the file. The sandbox blocks external resource loading
+and access to the surrounding document. Both views follow **Colors**.
+Custom graphics can use the [theme variables](docs/color-schemes.md).
+To show one element in the preview, give it the `data-electroboy-preview`
+attribute. Otherwise ElectroBoy looks for a single prominent SVG in `main`
+and falls back to a scaled page preview.
+
 Mermaid diagrams use the pinned Mermaid 12.3.0 renderer with ElectroBoy's existing
 classic styling. Flowcharts use the bundled ELK layout by default; mind maps
 retain their own supported layout. This applies to document panes, course
