@@ -6,7 +6,55 @@
     "img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 
   // This function runs inside the opaque sandbox. Keep it independent of the host.
-  function insideFrame(preview) {
+  function insideFrame(preview, initialTheme) {
+    function applyTheme(theme) {
+      const root = document.documentElement;
+      root.style.colorScheme = theme.mode;
+      root.dataset.electroboyMode = theme.mode;
+      for (const [name, value] of Object.entries(theme.colors)) {
+        const key = name.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
+        root.style.setProperty("--theme-" + key, value);
+      }
+    }
+    applyTheme(initialTheme);
+    addEventListener("message", event => {
+      if (event.source === parent && event.data?.type === "electroboy:preview-theme") {
+        applyTheme(event.data.theme);
+      }
+    });
+    addEventListener("DOMContentLoaded", () => {
+      // Preserve semantic colors in light-background vector artwork.
+      for (const svg of document.querySelectorAll("svg[viewBox]")) {
+        const label = svg.querySelector("text");
+        const rgb = label && getComputedStyle(label).fill.match(/^rgb\((\d+), (\d+), (\d+)\)/);
+        if (rgb && +rgb[1] + +rgb[2] + +rgb[3] < 384) {
+          svg.setAttribute("data-light-artwork", "");
+        }
+      }
+      const appearance = document.createElement("style");
+      appearance.textContent = `
+        :root, body, main { background-color:var(--theme-bg) !important; color:var(--theme-text) !important }
+        header, aside, nav, footer, figure, .canvas, .panel {
+          background-color:var(--theme-panel) !important; color:var(--theme-text) !important;
+          border-color:var(--theme-border) !important;
+        }
+        :is(header, aside, main, footer) :is(p, small, label, .legend, .note) {
+          color:var(--theme-muted) !important;
+        }
+        label strong, h1, h2, h3 { color:var(--theme-text) !important }
+        button, select, input, textarea, .badge, .count {
+          background-color:var(--theme-raised) !important; color:var(--theme-text) !important;
+          border-color:var(--theme-border) !important; accent-color:var(--theme-accent) !important;
+        }
+        a, button:hover { color:var(--theme-accent) !important }
+        :focus-visible { outline-color:var(--theme-accent) !important }
+        [data-electroboy-mode="dark"] [data-light-artwork] {
+          filter:invert(1) hue-rotate(180deg);
+        }
+      `;
+      document.head.append(appearance);
+    });
+
     if (!preview) return;
     addEventListener("load", () => {
       const drawings = document.querySelectorAll("main svg[viewBox]");
@@ -84,8 +132,19 @@
         removeEventListener("message", receive);
       });
     }
+    const themes = window.ElectroBoyTheme;
+    function updateTheme() {
+      frame.contentWindow.postMessage({
+        type: "electroboy:preview-theme", theme: themes.get(),
+      }, "*");
+    }
+    const unsubscribe = themes.subscribe(updateTheme);
+    frame.addEventListener("load", updateTheme);
+    addEventListener("pagehide", event => {
+      if (!event.persisted) unsubscribe();
+    });
     frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">
-      <script>(${insideFrame})(${preview})<\/script>` + source;
+      <script>(${insideFrame})(${preview}, ${JSON.stringify(themes.get())})<\/script>` + source;
     host.append(frame);
   }
 
@@ -104,7 +163,10 @@
     // Load in the popup's own realm so it survives navigation in the file pane.
     const script = doc.createElement("script");
     script.src = viewerUrl;
-    doc.head.append(script);
+    const theme = doc.createElement("script");
+    theme.src = new URL("/assets/service/js/core/theme.js", viewerUrl).href;
+    theme.onload = () => doc.head.append(script);
+    doc.head.append(theme);
   }
 
   function decode(data) {

@@ -5051,6 +5051,9 @@ run("/project", () => "/gone", async path => {
         self.assertIn("new ResizeObserver(fit)", viewer)
         self.assertIn("window.open(", viewer)
         self.assertIn("popup.opener = null", viewer)
+        self.assertIn("themes.subscribe(updateTheme)", viewer)
+        self.assertIn("event.source === parent", viewer)
+        self.assertIn("electroboy:preview-theme", viewer)
 
     def test_document_target_renderer_handles_code_fences_and_mermaid(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
