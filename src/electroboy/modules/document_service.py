@@ -21,6 +21,7 @@ from electroboy.feature_artifacts import (
     resolve_artifact_path,
 )
 from electroboy.markdown_rendering import render_markdown
+from electroboy.modules.html_previews import prepare_html_previews
 from electroboy.service.sessions import AgentSessionError
 from electroboy.state_store import StateError, StateStore
 from electroboy.structured_artifacts import (
@@ -336,7 +337,7 @@ def markdown_document_html(
     document_path = project_root / relative_path
     if document_path.exists():
         text = document_path.read_text(encoding="utf-8")
-        body = render_markdown(text)
+        body = prepare_html_previews(render_markdown(text), project_root, document_path)
         body = _rewrite_document_image_sources(
             body,
             relative_path,
@@ -354,6 +355,10 @@ def markdown_document_html(
     article_border = "0" if embedded else "1px solid var(--doc-border)"
     zoom_percent = _clamp_document_zoom(zoom_percent)
     document_font_size = 16 * (zoom_percent / 100)
+    preview_script = (
+        '<script defer src="/assets/service/js/modules/html-preview.js"></script>'
+        if "data-html-preview=" in body else ""
+    )
     mermaid_script = _mermaid_script(body)
     document_link_script = _document_link_script(relative_path)
     page = f"""<!doctype html>
@@ -482,6 +487,7 @@ def markdown_document_html(
     }}
   </style>
   {mermaid_script}
+  {preview_script}
 </head>
 <body>
   <main>

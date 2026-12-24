@@ -3056,3 +3056,44 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
     assert '<body data-result="passed">' in completed.stdout, (
         completed.stdout.rsplit("<body", 1)[-1].split(">", 1)[0]
     )
+
+
+@pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
+def test_markdown_html_preview_runs_in_an_opaque_frame(tmp_path: Path) -> None:
+    from electroboy.modules.document_service import document_target_html
+
+    package = Path(__file__).resolve().parents[1] / "src/electroboy"
+    (tmp_path / "README.md").write_text("![Layers](layers.html)", encoding="utf-8")
+    (tmp_path / "layers.html").write_text(
+        """<aside>Controls</aside><main><svg width="100%" viewBox="0 0 800 400"></svg></main>
+        <script>
+          addEventListener("load", () => {
+            let isolated = false;
+            try { parent.document.title } catch { isolated = true }
+            parent.postMessage({
+              isolated,
+              hidden: getComputedStyle(document.querySelector("aside")).display === "none",
+              selected: document.querySelector("svg").hasAttribute("data-preview-content"),
+              theme: document.documentElement.dataset.electroboyMode
+            }, "*");
+          });
+        </script>""",
+        encoding="utf-8",
+    )
+    page, _ = document_target_html(tmp_path, "README.md", embedded=True)
+    viewer = (package / "modules/assets/html-preview.js").as_uri()
+    theme = (package / "assets/service/js/core/theme.js").as_uri()
+    page = page.replace("/assets/service/js/modules/html-preview.js", viewer)
+    page = page.replace("<head>", f'<head><script src="{theme}"></script>')
+    page = page.replace("</body>", """
+      <script>
+        addEventListener("message", ({data, origin}) => {
+          if (origin === "null" && data.isolated && data.hidden &&
+              data.selected && data.theme === "dark") {
+            document.title = "sandboxed preview ready";
+          }
+        });
+      </script></body>""")
+    result = browser_file_dom(page, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "<title>sandboxed preview ready</title>" in result.stdout

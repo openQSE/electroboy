@@ -202,6 +202,7 @@ def module() -> ServiceModule:
         assets=(
             "js/modules/document-navigation.js",
             "js/modules/documents.js",
+            "js/modules/html-preview.js",
             "js/modules/file-pane-tools.js",
         ),
         asset_package="electroboy.modules",
