@@ -15,6 +15,7 @@ from electroboy.service.http import (
 from electroboy.service.registry import ServiceModule
 from electroboy.service.routes import RouteRequest
 
+from .agent_sidebars import open_sidebar
 from .common import conflict, route
 from .progress_service import _session_events_markdown, _session_export_filename
 
@@ -267,6 +268,7 @@ def _export(request: RouteRequest) -> ServiceResponse:
 
 
 _HANDLERS = {
+    "open_sidebar": open_sidebar,
     "list_sessions": _list_sessions,
     "session_registry": _session_registry,
     "attach": _attach,
@@ -294,6 +296,7 @@ def module() -> ServiceModule:
             route("POST", "/api/workspaces/agent-config", "agent_sessions", "workspace_backend_config"),
             route("GET", "/api/workspaces/agent-sessions", "agent_sessions", "workspace_agent_sessions"),
             route("GET", "/api/sessions", "agent_sessions", "list_sessions"),
+            route("POST", "/api/agent/sidebars", "agent_sessions", "open_sidebar"),
             route("GET", "/api/session-registry", "agent_sessions", "session_registry"),
             route("POST", "/api/sessions/attach", "agent_sessions", "attach"),
             route("POST", "/api/sessions/select", "agent_sessions", "select"),
