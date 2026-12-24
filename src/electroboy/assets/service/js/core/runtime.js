@@ -4588,6 +4588,23 @@
         nextTerminal.loadAddon(nextFit);
       }
       nextTerminal.open(host);
+      window.ElectroBoyAgentSidebar?.install(host, nextTerminal, {
+        current: () => terminalSessionId === selectedSessionId ? selectedSession() : null,
+        paneUrl: () => paneUrl("agent", null),
+        contextUrl,
+        error: (message) => appendOutput(message + "\n", "error"),
+        paste: insertTextAtCursor,
+        refresh: async () => {
+          const workspace = contextId;
+          const response = await fetch(contextUrl("/api/sessions"), { cache: "no-store" });
+          if (!response.ok) return;
+          const payload = await response.json();
+          if (workspace === contextId) {
+            agentSessions = payload.sessions;
+            renderSessionSwitcher();
+          }
+        },
+      });
       window.ElectroBoyTerminalBehavior.install(nextTerminal, {
         hideCursor: true,
       });

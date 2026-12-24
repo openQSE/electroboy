@@ -989,6 +989,7 @@
     const telemetryTabId = params.get("telemetry_tab_id") || "";
     let selectedSessionId = params.get("session_id") || "";
     let pinnedAgentSessionId = PANE_KIND === "agent" ? selectedSessionId : "";
+    const sidebarSessionId = params.get("sidebar") === "1" ? pinnedAgentSessionId : "";
     const ownedShellSessionId = params.get("shell_session_id") || "";
     let selectedShellSessionId = ownedShellSessionId;
     const disposableShell = params.get("disposable") === "1";
@@ -2816,6 +2817,13 @@
       agentSessions = Array.isArray(payload.sessions) ? payload.sessions : [];
       activeProjectRoot = payload.active_project_root || payload.activation_root
         || payload.service_root || "";
+      if (sidebarSessionId) {
+        agentSessions = agentSessions.filter((session) => session.session_id === sidebarSessionId);
+        renderSessionSwitcher();
+        selectedSessionId = sidebarSessionId;
+        agentInput.disabled = selectedAgentSession()?.status !== "running";
+        return;
+      }
       selectedSessionId = pinnedAgentSessionId ||
         payload.selected_session_id || selectedSessionId || "";
       if (!agentSessions.some((session) => session.session_id === selectedSessionId)) {
@@ -2831,6 +2839,7 @@
     }
 
     async function selectAgentSession(sessionId) {
+      if (sidebarSessionId) return;
       if (!sessionId || sessionId === selectedSessionId) {
         return;
       }
@@ -2941,6 +2950,7 @@
     }
 
     function initializeSharedPaneSync() {
+      if (sidebarSessionId) return;
       if (
         window.ElectroBoyPaneSync &&
         ["agent", "input"].includes(PANE_KIND)
@@ -3280,6 +3290,14 @@
         nextTerminal.loadAddon(nextFit);
       }
       nextTerminal.open(host);
+      window.ElectroBoyAgentSidebar?.install(host, nextTerminal, {
+        current: () => terminalSessionId === selectedSessionId ? selectedAgentSession() : null,
+        paneUrl: () => window.location.href,
+        contextUrl,
+        error: reportPaneError,
+        paste: insertTextAtCursor,
+        refresh: refreshSessions,
+      });
       window.ElectroBoyTerminalBehavior.install(nextTerminal, {
         hideCursor: true,
       });
@@ -3776,6 +3794,7 @@
         }
         const message = JSON.parse(event.data);
         const sessionId = String(message.session_id || "");
+        if (sidebarSessionId && sessionId !== sidebarSessionId) return;
         const payload = message.event;
         if (!sessionId || !payload) {
           return;
@@ -3795,6 +3814,10 @@
             sessionId,
           );
         } else if (payload.type === "completed") {
+          if (sidebarSessionId) {
+            source.close();
+            agentInput.disabled = true;
+          }
           queueTerminalOutput(
             formatTerminalMessage(
               `\r\nprocess exited with code ${payload.returncode}\r\n`,
@@ -4736,6 +4759,10 @@
         return false;
       }
       closeAgentPaneEventStream(session.session_id);
+      if (sidebarSessionId) {
+        window.close();
+        return true;
+      }
       agentSessions = Array.isArray(payload.sessions) ? payload.sessions : [];
       selectedSessionId = payload.selected_session_id || "";
       pinnedAgentSessionId = PANE_KIND === "agent" ? selectedSessionId : pinnedAgentSessionId;
@@ -5482,6 +5509,7 @@
           .then(() => {
             if (selectedAgentSession()) {
               connectAgentStream();
+              if (sidebarSessionId) agentInput.focus();
             }
           });
       }

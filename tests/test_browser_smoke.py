@@ -3097,3 +3097,46 @@ def test_markdown_html_preview_runs_in_an_opaque_frame(tmp_path: Path) -> None:
     result = browser_file_dom(page, tmp_path)
     assert result.returncode == 0, result.stderr
     assert "<title>sandboxed preview ready</title>" in result.stdout
+
+
+@pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
+def test_sidebar_menu_captures_selection_and_opens_independent_window(tmp_path):
+    asset = Path(__file__).resolve().parents[1] / "src/electroboy/modules/assets/agent-sidebar.js"
+    page = """<!doctype html><div id="host">highlight me</div><script>""" + asset.read_text() + """
+    const host = document.getElementById("host");
+    let session = { session_id: "root", interactive: true, status: "running", metadata: {provider:"codex"} };
+    const requests = [], targets = [], errors = [];
+    window.open = () => ({ location: {replace: url => targets.push(new URL(url))} });
+    window.fetch = async (_, options) => {
+      requests.push(JSON.parse(options.body));
+      return {ok: true, json: async () => ({session_id: "child" + requests.length})};
+    };
+    ElectroBoyAgentSidebar.install(host, {getSelection: () => window.getSelection().toString()}, {
+      current: () => session, paneUrl: () => "/pane/agent?workspace_id=w&pane_instance_id=old",
+      contextUrl: url => url, refresh: () => {}, error: text => errors.push(text),
+    });
+    async function choose(label) {
+      host.dispatchEvent(new MouseEvent("mousedown", {button:2}));
+      window.getSelection().removeAllRanges();
+      host.dispatchEvent(new MouseEvent("contextmenu", {button:2}));
+      const click = name => [...document.querySelectorAll("button")].find(b => b.textContent === name).click();
+      click("Open Sidebar");
+      click(label);
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    (async () => {
+      window.getSelection().selectAllChildren(host);
+      await choose("Inherit entire context");
+      session.session_id = "child1";
+      await choose("Summary");
+      window.open = () => null;
+      await choose("Summary");
+      if (requests.length === 2 && requests[0].focus === "highlight me" && requests[0].mode === "inherit"
+          && requests[1].focus === "" && requests[1].mode === "summary" && requests[1].parent_session_id === "child1"
+          && targets.every((url,i) => url.pathname === "/pane/agent" && url.searchParams.get("sidebar") === "1"
+              && !url.searchParams.has("pane_instance_id") && url.searchParams.get("session_id") === "child" + (i+1))
+          && errors.length === 1 && errors[0].includes("popups")) document.body.dataset.result = "passed";
+    })();
+    </script>"""
+    result = browser_page_dom(page, tmp_path / "sidebar-chrome")
+    assert 'data-result="passed"' in result.stdout, result.stderr

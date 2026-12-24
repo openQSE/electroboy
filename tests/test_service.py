@@ -133,6 +133,23 @@ from electroboy.state_store import StateError, StateStore  # noqa: E402
 
 
 class ServiceTests(unittest.TestCase):
+    def test_agent_sidebar_uses_existing_terminal_surfaces(self):
+        modules = build_module_registry()
+        agent = modules.get("agent_sessions")
+        self.assertIn("js/modules/agent-sidebar.js", agent.assets)
+        self.assertIn("css/agent-sidebar.css", agent.assets)
+        self.assertTrue(any(r.path == "/api/agent/sidebars" for r in agent.routes))
+        for name in ("js/core/runtime.js", "pane-window.html"):
+            self.assertIn("ElectroBoyAgentSidebar?.install", read_service_text_asset(name))
+        pane = read_service_text_asset("pane-window.html")
+        self.assertIn("if (sidebarSessionId) return;", pane)
+        self.assertIn("sidebarSessionId && sessionId !== sidebarSessionId", pane)
+        script = read_service_text_asset("js/modules/agent-sidebar.js", modules)
+        self.assertIn("terminal.getSelection()", script)
+        self.assertIn("Inherit entire context", script)
+        self.assertIn("Summary", script)
+        self.assertNotIn("/api/sessions/message", script)
+
     def test_latex_pane_assets_are_registered(self) -> None:
         modules = build_module_registry()
         latex = modules.get("latex")

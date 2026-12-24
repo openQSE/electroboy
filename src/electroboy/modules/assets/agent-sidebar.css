@@ -1,0 +1,28 @@
+.agent-sidebar-menu {
+  position: fixed;
+  z-index: 10000;
+  display: grid;
+  min-width: 13rem;
+  padding: 4px;
+  border: 1px solid var(--border, #778295);
+  border-radius: 7px;
+  background: var(--panel, Canvas);
+  color: var(--text, CanvasText);
+  box-shadow: 0 6px 22px #0004;
+}
+
+.agent-sidebar-menu button {
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 7px 12px;
+}
+
+.agent-sidebar-menu button:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.agent-sidebar-menu button:disabled {
+  opacity: .55;
+}

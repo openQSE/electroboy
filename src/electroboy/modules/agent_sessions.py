@@ -313,6 +313,8 @@ def module() -> ServiceModule:
         handlers=_HANDLERS,
         assets=(
             "css/input-history.css",
+            "css/agent-sidebar.css",
+            "js/modules/agent-sidebar.js",
             "css/agent-backend.css",
             "js/modules/agent-pane-tools.js",
             "js/modules/agent-backend.js",
