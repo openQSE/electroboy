@@ -83,6 +83,7 @@ class AgentSession:
         name: str = "",
     ) -> None:
         self.session_id = session_id or uuid4().hex
+        self.stopping = False
         self.environment: dict[str, str] = {}
         self.start_guard = nullcontext
         self.command = command

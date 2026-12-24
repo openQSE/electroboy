@@ -175,6 +175,10 @@ class BrowserContext:
         self.workflow("code-learner")["sessions"] = value
 
     @property
+    def child_sessions(self) -> dict[str, AgentSession]:
+        return self._value(self.module("agent_sessions"), "children", dict)
+
+    @property
     def ad_hoc_sessions(self) -> dict[str, AgentSession]:
         state = self.module("agent_sessions")
         sessions = self._value(state, "ad_hoc_sessions", dict)

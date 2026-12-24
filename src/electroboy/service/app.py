@@ -73,6 +73,7 @@ from .agent_backend import AgentBackend, AgentSelection, migrate_agent_selection
 from .agent_migration import migrate_workspace_sessions, write_json_atomic
 from .routes import RouteOperations, RouteRequest, build_route_dispatcher
 from .services import build_service_services
+from .session_tree import termination_order
 from .sessions import (
     SESSION_BACKEND_PTY,
     SESSION_BACKEND_TMUX,
@@ -422,6 +423,9 @@ class ServiceState:
             if context is None:
                 return
             self._record_session_locked(context, session)
+            cascade = session.status in {"completed", "terminated"} and not session.stopping
+        if cascade:
+            self._terminate_sessions([session])
 
     def _restore_tmux_sessions(self) -> None:
         if shutil.which("tmux") is None:
@@ -507,12 +511,18 @@ class ServiceState:
                     ),
                 )
                 self._attach_session_locked(context, session)
-                if session.kind != "project-shell":
+                if session.kind != "project-shell" and not session.metadata.get("parent_session_id"):
                     context.selected_session_id = session.session_id
                 restored_sessions.append(session)
         for session in restored_sessions:
             session.on_status_changed = self._record_session_status
             session.attach_existing()
+        for context in list(self.contexts.values()):
+            live = {s.session_id for s in self._context_sessions_locked(context) if s.is_active()}
+            self._terminate_sessions([
+                child for child in list(context.child_sessions.values())
+                if child.metadata.get("parent_session_id") not in live
+            ])
 
     def create_context(
         self,
@@ -2136,6 +2146,7 @@ class ServiceState:
                 *context.creative_sessions.values(),
                 *context.code_learner_sessions.values(),
                 *context.ad_hoc_sessions.values(),
+                *context.child_sessions.values(),
             ]
             if session is not None
         ]
@@ -2167,6 +2178,7 @@ class ServiceState:
         sessions: list[AgentSession],
     ) -> None:
         for session in sessions:
+            context.child_sessions.pop(getattr(session, "session_id", ""), None)
             if context.requirements_session is session:
                 context.requirements_session = None
             if context.design_session is session:
@@ -2201,11 +2213,27 @@ class ServiceState:
                 context.selected_session_id = None
 
     def _terminate_sessions(self, sessions: list[AgentSession]) -> bool:
+        with self.lock:
+            order = termination_order(sessions, [
+                child for context in self.contexts.values()
+                for child in context.child_sessions.values()
+            ])
         terminated = False
-        for session in sessions:
+        failures = []
+        for session in order:
             if session.is_active():
-                session.terminate()
+                for attempt in range(2):
+                    try:
+                        session.terminate()
+                    except (OSError, AgentSessionError):
+                        pass
+                    if not session.is_active():
+                        break
+                else:
+                    failures.append(session.session_id)
                 terminated = True
+        if failures:
+            raise AgentSessionError(f"Failed to stop sessions: {failures}")
         return terminated
 
     def _context_locked(self, context_id: str) -> BrowserContext:
@@ -2244,7 +2272,9 @@ class ServiceState:
         context: BrowserContext,
         session: AgentSession,
     ) -> None:
-        if session.kind == "requirements":
+        if session.metadata.get("parent_session_id"):
+            context.child_sessions[session.session_id] = session
+        elif session.kind == "requirements":
             context.requirements_session = session
         elif session.kind == "design":
             context.design_session = session
@@ -2734,6 +2764,7 @@ def _session_payloads(context: BrowserContext) -> list[dict[str, object]]:
         *context.creative_sessions.values(),
         *context.code_learner_sessions.values(),
         *context.ad_hoc_sessions.values(),
+        *context.child_sessions.values(),
     ]:
         if session is None:
             continue
