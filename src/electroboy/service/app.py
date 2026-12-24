@@ -73,7 +73,7 @@ from .agent_backend import AgentBackend, AgentSelection, migrate_agent_selection
 from .agent_migration import migrate_workspace_sessions, write_json_atomic
 from .routes import RouteOperations, RouteRequest, build_route_dispatcher
 from .services import build_service_services
-from .session_tree import termination_order
+from .session_tree import reconcile_child_records, stop_sessions, termination_order
 from .sessions import (
     SESSION_BACKEND_PTY,
     SESSION_BACKEND_TMUX,
@@ -292,6 +292,9 @@ class ServiceState:
             parents=True,
             exist_ok=True,
         )
+        records = _load_service_session_records(self.state_root)
+        if reconcile_child_records(records["sessions"]):
+            _save_service_session_records(self.state_root, records)
         if self.session_backend == SESSION_BACKEND_TMUX:
             self._restore_tmux_sessions()
 
@@ -418,14 +421,14 @@ class ServiceState:
         )
 
     def _record_session_status(self, session: AgentSession) -> None:
-        with self.lock:
-            context = self.contexts.get(str(session.context_id or ""))
-            if context is None:
-                return
-            self._record_session_locked(context, session)
-            cascade = session.status in {"completed", "terminated"} and not session.stopping
-        if cascade:
-            self._terminate_sessions([session])
+        try:
+            with self.lock:
+                context = self.contexts.get(str(session.context_id or ""))
+                if context is not None:
+                    self._record_session_locked(context, session)
+        finally:
+            if session.status in {"completed", "terminated"} and not session.stopping:
+                self._terminate_sessions([session])
 
     def _restore_tmux_sessions(self) -> None:
         if shutil.which("tmux") is None:
@@ -511,17 +514,23 @@ class ServiceState:
                     ),
                 )
                 self._attach_session_locked(context, session)
-                if session.kind != "project-shell" and not session.metadata.get("parent_session_id"):
+                if session.kind != "project-shell" and not session.metadata.get(
+                    "parent_session_id"
+                ):
                     context.selected_session_id = session.session_id
                 restored_sessions.append(session)
         for session in restored_sessions:
             session.on_status_changed = self._record_session_status
             session.attach_existing()
         for context in list(self.contexts.values()):
-            live = {s.session_id for s in self._context_sessions_locked(context) if s.is_active()}
+            live = {
+                s.session_id for s in self._context_sessions_locked(context)
+                if s.is_active()
+            }
             self._terminate_sessions([
                 child for child in list(context.child_sessions.values())
                 if child.metadata.get("parent_session_id") not in live
+                or child.metadata.get("stop_requested")
             ])
 
     def create_context(
@@ -2214,27 +2223,19 @@ class ServiceState:
 
     def _terminate_sessions(self, sessions: list[AgentSession]) -> bool:
         with self.lock:
-            order = termination_order(sessions, [
+            children = [
                 child for context in self.contexts.values()
                 for child in context.child_sessions.values()
-            ])
-        terminated = False
-        failures = []
-        for session in order:
-            if session.is_active():
-                for attempt in range(2):
-                    try:
-                        session.terminate()
-                    except (OSError, AgentSessionError):
-                        pass
-                    if not session.is_active():
-                        break
-                else:
-                    failures.append(session.session_id)
-                terminated = True
-        if failures:
-            raise AgentSessionError(f"Failed to stop sessions: {failures}")
-        return terminated
+            ]
+            order = termination_order(sessions, children)
+            # A tmux process can outlive this service during a partial cascade.
+            for child in order:
+                if isinstance(child, TmuxAgentSession) and child in children:
+                    child.metadata["stop_requested"] = True
+                    context = self.contexts.get(child.context_id)
+                    if context:
+                        self._record_session_locked(context, child)
+        return stop_sessions(order)
 
     def _context_locked(self, context_id: str) -> BrowserContext:
         context_id = context_id.strip()
@@ -2746,6 +2747,8 @@ def _service_session_record(
             else str(_service_session_transcript_path(service_root, session.session_id))
         ),
     }
+    if (payload.get("metadata") or {}).get("parent_session_id"):
+        record["owner_pid"] = os.getpid()
     tmux_name = getattr(session, "tmux_name", None)
     if tmux_name:
         record["tmux_session"] = str(tmux_name)

@@ -16,7 +16,9 @@ def _validate(request: RouteRequest, parent_id: str):
     if not request.params.get("workspace_id"):
         raise ValueError("A workspace lease is required.")
     request.services.workspaces.validate(
-        request.workspace_id, request.connection_id, request.lease_token,
+        request.workspace_id,
+        request.connection_id,
+        request.lease_token,
     )
     parent = request.services.sessions.by_id(request.context_id, parent_id)
     if not parent.interactive or parent.stopping or not parent.is_active():
@@ -50,7 +52,10 @@ def _launch(request: RouteRequest) -> dict:
         context = services.contexts.require(request.context_id)
         for previous in context.child_sessions.values():
             if previous.metadata.get("request_id") == request_id:
-                if previous.metadata["parent_session_id"] != parent_id or previous.stopping:
+                if (
+                    previous.metadata["parent_session_id"] != parent_id
+                    or previous.stopping
+                ):
                     raise ValueError("This sidebar request is no longer valid.")
                 return {"session_id": previous.session_id}
         meta = parent.metadata
@@ -59,9 +64,14 @@ def _launch(request: RouteRequest) -> dict:
         if not binary or not provider_id or meta.get("provider") != "codex":
             raise ValueError("Sidebar launch requires a saved Codex conversation.")
         selection = services.sessions.resolve_workspace_selection(
-            request.context_id, binary, [meta],
+            request.context_id,
+            binary,
+            [meta],
         )
-        if Path(selection.executable).resolve() != Path(str(meta.get("provider_executable"))).resolve():
+        if (
+            Path(selection.executable).resolve()
+            != Path(str(meta.get("provider_executable"))).resolve()
+        ):
             raise ValueError("The recorded agent executable has changed.")
         pending = context.module("agent_sessions").setdefault("pending_forks", {})
         if request_id in pending:
@@ -71,13 +81,23 @@ def _launch(request: RouteRequest) -> dict:
 
     try:
         snapshot = utc_now()
-        thread_id = create_thread(selection.executable, parent.cwd, provider_id, mode, focus)
+        thread_id = create_thread(
+            selection.executable, parent.cwd, provider_id, mode, focus
+        )
         child = AgentSession(
-            resume_command(selection.executable, parent.cwd, parent.command, thread_id), parent.cwd, kind="sidebar",
-            label="Sidebar", name=f"Sidebar {child_id[:6]}", session_id=child_id,
-            metadata={"parent_session_id": parent_id, "context_mode": mode,
-                      "snapshot_at": snapshot, "provider_session_id": thread_id,
-                      "request_id": request_id},
+            resume_command(selection.executable, parent.cwd, parent.command, thread_id),
+            parent.cwd,
+            kind="sidebar",
+            label="Sidebar",
+            name=f"Sidebar {child_id[:6]}",
+            session_id=child_id,
+            metadata={
+                "parent_session_id": parent_id,
+                "context_mode": mode,
+                "snapshot_at": snapshot,
+                "provider_session_id": thread_id,
+                "request_id": request_id,
+            },
         )
         with services.contexts.lock:
             if _validate(request, parent_id) is not parent:

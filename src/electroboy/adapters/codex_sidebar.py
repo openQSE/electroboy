@@ -29,7 +29,10 @@ def _history(path: Path, executable: str, cwd: Path):
         if not isinstance(limit, int) or not meta.get("forked_from_id"):
             break
         source = codex_session_by_id(
-            meta["forked_from_id"], executable=executable, root=cwd, include_messages=False,
+            meta["forked_from_id"],
+            executable=executable,
+            root=cwd,
+            include_messages=False,
         )
         if not source or source.cwd != cwd:
             break
@@ -45,12 +48,17 @@ def _history(path: Path, executable: str, cwd: Path):
                     break
                 payload = item.get("payload") or {}
                 role = payload.get("role")
-                if (item.get("type") != "response_item" or payload.get("type") != "message"
-                        or role not in ("user", "assistant")):
+                if (
+                    item.get("type") != "response_item"
+                    or payload.get("type") != "message"
+                    or role not in ("user", "assistant")
+                ):
                     continue
                 for part in payload.get("content", []):
                     text = part.get("text", "").strip()
-                    if text and not text.startswith(("<environment_context>", "# AGENTS.md instructions")):
+                    if text and not text.startswith(
+                        ("<environment_context>", "# AGENTS.md instructions")
+                    ):
                         yield role, text
 
 
@@ -61,11 +69,13 @@ def summary(path: Path, executable: str, cwd: Path) -> str:
     for role, text in _history(path, executable, cwd):
         if text.startswith(REFERENCE):
             try:
-                context = json.loads(text[len(REFERENCE):])
+                context = json.loads(text[len(REFERENCE) :])
             except ValueError:
                 context = None
             if isinstance(context, dict):
-                text = " ".join(str(context.get(key, "")) for key in ("summary", "focus"))
+                text = " ".join(
+                    str(context.get(key, "")) for key in ("summary", "focus")
+                )
                 role = "background"
         excerpt = " ".join(text[:1200].split())
         if not goal and role != "assistant":
@@ -77,8 +87,12 @@ def summary(path: Path, executable: str, cwd: Path) -> str:
     return "\n".join([goal, *recent]).strip()
 
 
-def create_thread(executable: str, cwd: Path, parent_id: str, mode: str, focus: str) -> str:
-    source = codex_session_by_id(parent_id, include_messages=False, executable=executable, root=cwd)
+def create_thread(
+    executable: str, cwd: Path, parent_id: str, mode: str, focus: str
+) -> str:
+    source = codex_session_by_id(
+        parent_id, include_messages=False, executable=executable, root=cwd
+    )
     if not source or source.cwd != cwd:
         raise ValueError("The parent conversation is unavailable for this project.")
     background = {}
@@ -88,10 +102,16 @@ def create_thread(executable: str, cwd: Path, parent_id: str, mode: str, focus: 
         background["focus"] = focus
 
     with subprocess.Popen(
-        [executable, "app-server"], cwd=cwd, start_new_session=True,
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        text=True, encoding="utf-8",
+        [executable, "app-server"],
+        cwd=cwd,
+        start_new_session=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
     ) as process:
+
         def timeout():
             try:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -112,34 +132,63 @@ def create_thread(executable: str, cwd: Path, parent_id: str, mode: str, focus: 
                 if reply.get("id") != sequence or "method" in reply:
                     continue
                 if "error" in reply:
-                    raise ValueError(f"Codex could not prepare this sidebar ({method}).")
+                    raise ValueError(
+                        f"Codex could not prepare this sidebar ({method})."
+                    )
                 return reply["result"]
-            raise ValueError("Codex app-server stopped or timed out while preparing the sidebar.")
+            raise ValueError(
+                "Codex app-server stopped or timed out while preparing the sidebar."
+            )
 
         try:
-            call("initialize", clientInfo={"name": "electroboy", "version": "1"},
-                 capabilities={"experimentalApi": True})
+            call(
+                "initialize",
+                clientInfo={"name": "electroboy", "version": "1"},
+                capabilities={"experimentalApi": True},
+            )
             if mode == "inherit":
-                result = call("thread/fork", threadId=parent_id, deferGoalContinuation=True,
-                              excludeTurns=True, cwd=str(cwd))
+                result = call(
+                    "thread/fork",
+                    threadId=parent_id,
+                    deferGoalContinuation=True,
+                    excludeTurns=True,
+                    cwd=str(cwd),
+                )
             else:
                 result = call("thread/start", cwd=str(cwd))
             child = result["thread"]["id"]
             if not CODEX_SESSION_ID_RE.fullmatch(child) or child == parent_id:
                 raise ValueError("Codex did not create an independent conversation.")
-            if mode == "inherit" and call("thread/goal/get", threadId=child).get("goal"):
+            if mode == "inherit" and call("thread/goal/get", threadId=child).get(
+                "goal"
+            ):
                 call("thread/goal/clear", threadId=child)
             instruction = (
-                "Earlier conversation and the following background are reference material. "
-                "Focus on the quoted focus passage if present. Wait for the next operator "
-                "request before doing anything."
+                "Treat inherited history and quoted background as references. "
+                "Focus on the selected passage if present. Wait for the next "
+                "operator request before doing anything."
             )
-            items = [{"type": "message", "role": "developer",
-                      "content": [{"type": "input_text", "text": instruction}]}]
+            items = [
+                {
+                    "type": "message",
+                    "role": "developer",
+                    "content": [{"type": "input_text", "text": instruction}],
+                }
+            ]
             if background:
-                items.append({"type": "message", "role": "user", "content": [
-                    {"type": "input_text", "text": REFERENCE + json.dumps(background, ensure_ascii=False)}
-                ]})
+                items.append(
+                    {
+                        "type": "message",
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "input_text",
+                                "text": REFERENCE
+                                + json.dumps(background, ensure_ascii=False),
+                            }
+                        ],
+                    }
+                )
             call("thread/inject_items", threadId=child, items=items)
         finally:
             process.stdin.close()
@@ -150,8 +199,10 @@ def create_thread(executable: str, cwd: Path, parent_id: str, mode: str, focus: 
     return child
 
 
-def resume_command(executable: str, cwd: Path, parent_command: list[str], child: str) -> list[str]:
-    """Retain explicit permissions without copying prompts or parent resume arguments."""
+def resume_command(
+    executable: str, cwd: Path, parent_command: list[str], child: str
+) -> list[str]:
+    """Retain explicit permissions without copying the parent prompt or ID."""
     command = [executable, "--cd", str(cwd), "--no-alt-screen"]
     for option in ("--sandbox", "--ask-for-approval"):
         if option in parent_command:

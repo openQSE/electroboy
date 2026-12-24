@@ -32,6 +32,33 @@ for the current context and provides Start to open a new shell window. Selecting
 an existing shell brings its window forward; browser popup and focus settings
 still apply.
 
+## Open a sidebar conversation
+
+In a running Codex AI-Agent terminal, optionally select some output, right-click
+and choose **Open Sidebar**. Allow popups for ElectroBoy if prompted.
+
+- **Inherit entire context** forks the available Codex history. The first
+  question can still incur input token costs for inherited history.
+- **Summary** starts a fresh conversation with short excerpts from the initial
+  goal and up to four recent message fragments. This can omit earlier decisions.
+  No model call is needed to prepare the extract.
+
+Both modes include the selection verbatim as background (up to 32 KiB).
+Type your request in the new AI-Agent window and submit it as usual. Both
+agents can edit the same project. Later conversation turns stay separate.
+You can repeat the action in any sidebar to branch from that conversation.
+
+Closing a window leaves the agent running. Use the Agent selector to return to
+it. Stopping a session or exiting its CLI ends all its descendants, including
+those in closed windows. Siblings and ancestors keep running. History is
+preserved. Interrupting one request leaves the session tree intact.
+
+This capability requires a saved local Codex conversation and app-server
+support for context injection. It was tested with Codex CLI 0.179.0.
+OpenCode has no sidebar adapter in this release. A session without an
+available provider ID may need to finish its first exchange before branching.
+See the [sidebar design](agent-sidebar-design.md) for lifecycle details.
+
 ## Configuration and scope
 
 Install and authenticate the selected CLI in the service user's environment.
