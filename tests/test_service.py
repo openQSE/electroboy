@@ -196,7 +196,8 @@ class ServiceTests(unittest.TestCase):
         self.assertIn('source.wrap = "soft"', latex_script)
         self.assertIn('window.ElectroBoyLatexSpellcheck.create', latex_script)
         self.assertIn('iconButton("Previous page", "chevron-left"', latex_script)
-        self.assertIn('iconButton("Next page", "chevron-right"', latex_script)
+        self.assertIn('pageNumberInput, pageTotal, iconButton("Next page", "chevron-right"', latex_script)
+        self.assertIn('const pageTotal = el("span"', latex_script)
         self.assertNotIn("Showing the last successful build", latex_script)
         self.assertNotIn('"Compilation succeeded."', latex_script)
         self.assertNotIn('status.textContent = "Opened " + path', latex_script)
@@ -283,16 +284,27 @@ eval(`(async () => {
         script = r'''
 const assert=require("assert"), fs=require("fs");
 const text=fs.readFileSync(0,"utf8");
-const code=text.slice(text.indexOf("    function navigatePage()"), text.indexOf('    pageNumberInput.addEventListener("change"'));
+const code=text.slice(text.indexOf("    function setPdf(pdf)"), text.indexOf('    pageNumberInput.addEventListener("change"'));
 eval(`(() => {
-  const state={pdf:{numPages:3}};
+  const state={}, pageTotal={};
   const pageNumberInput={value:"2"};
   let persisted=false;
   const persistSession=()=>persisted=true;
   const page={getBoundingClientRect:()=>({top:300}),scrollIntoView:()=>{throw Error("workspace scrolled")}};
   const pages={scrollTop:50,getBoundingClientRect:()=>({top:100}),querySelectorAll:()=>[null,page,null]};
   ${code}
+  setPdf({numPages:20});
+  assert.equal(pageTotal.textContent,"/ 20"); assert.equal(pageNumberInput.max,"20");
+  assert.equal(pageNumberInput.disabled,false);
   navigatePage(); assert.equal(pages.scrollTop,250); assert.ok(persisted);
+  for (const [value,expected] of [["-1","1"],["100","20"],["","1"],["3.7","4"]]) {
+    pageNumberInput.value=value; navigatePage(); assert.equal(pageNumberInput.value,expected);
+  }
+  setPdf({numPages:3}); navigatePage();
+  assert.equal(pageTotal.textContent,"/ 3"); assert.equal(pageNumberInput.value,"3");
+  setPdf(null);
+  assert.equal(pageTotal.textContent,"/ —"); assert.equal(pageNumberInput.value,"");
+  assert.equal(pageNumberInput.disabled,true);
 })()`);
 '''
         result = subprocess.run([shutil.which("node"), "-e", script], input=source,

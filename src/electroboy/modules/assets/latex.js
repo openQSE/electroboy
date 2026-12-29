@@ -138,7 +138,9 @@
     setOutputExpanded(outputExpanded, false);
     const pages = el("div", "", "latex-pdf-pages");
     const pageNumberInput = input("PDF page", "number");
-    pageNumberInput.min = "1"; pageNumberInput.value = "1";
+    pageNumberInput.min = "1";
+    pageNumberInput.disabled = true;
+    const pageTotal = el("span", "/ —", "latex-page-total");
     const main = document.createElement("select");
     main.setAttribute("aria-label", "Main LaTeX file");
     const selected = el("span", "No file open");
@@ -487,6 +489,7 @@
         return;
       }
       state.root = result.root; state.path = ""; state.original = ""; state.revision = "";
+      setPdf(null);
       pdfRenderVersion++;
       clearExternalNotice();
       projectName.textContent = state.root.split(/[\\/]/).filter(Boolean).pop() || state.root;
@@ -528,9 +531,8 @@
       if (result.build_id) {
         state.build = result.build_id; state.stale = result.stale || dirty();
         await showPdf();
-        navigatePage();
         buildStatus.textContent = state.stale ? "Preview may be out of date. Compile to update." : "";
-      } else { state.pdf = null; download.hidden = true; buildStatus.textContent = "No PDF compiled."; }
+      } else { setPdf(null); download.hidden = true; buildStatus.textContent = "No PDF compiled."; }
     }
     function targetPath(name) { return (state.selectedDir ? state.selectedDir + "/" : "") + name; }
     async function create(directory) {
@@ -882,8 +884,9 @@
       const url = endpoint + (endpoint.includes("?") ? "&" : "?") + new URLSearchParams({ root, build_id: build });
       const pdf = await pdfjs.getDocument(url).promise;
       if (version !== pdfRenderVersion || root !== state.root || build !== state.build) { pdf.destroy(); return; }
-      state.pdf = pdf;
+      setPdf(pdf);
       download.href = url; download.hidden = false; await renderPdf();
+      if (state.pdf === pdf) navigatePage();
     }
     const compile = button("Compile", async () => {
       await save();
@@ -938,8 +941,17 @@
         main.value = path;
         localStorage.setItem("electroboy.latex.main:" + state.root, path);
       }), compile);
+    function setPdf(pdf) {
+      state.pdf = pdf;
+      pageTotal.textContent = pdf ? "/ " + pdf.numPages : "/ —";
+      pageNumberInput.max = pdf ? String(pdf.numPages) : "";
+      pageNumberInput.disabled = !pdf;
+      if (!pdf) pageNumberInput.value = "";
+    }
     function navigatePage() {
-      const number = Math.max(1, Math.min(state.pdf?.numPages || 1, Number(pageNumberInput.value) || 1));
+      if (!state.pdf) { pageNumberInput.value = ""; return; }
+      const requested = Math.round(Number(pageNumberInput.value)) || 1;
+      const number = Math.max(1, Math.min(state.pdf.numPages, requested));
       pageNumberInput.value = String(number);
       const page = pages.querySelectorAll(".latex-pdf-page")[number - 1];
       if (page) pages.scrollTop += page.getBoundingClientRect().top - pages.getBoundingClientRect().top;
@@ -947,7 +959,7 @@
     }
     pageNumberInput.addEventListener("change", navigatePage);
     previewBar.append(iconButton("Previous page", "chevron-left", () => { pageNumberInput.value = String(Number(pageNumberInput.value) - 1); navigatePage(); }),
-      pageNumberInput, iconButton("Next page", "chevron-right", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }));
+      pageNumberInput, pageTotal, iconButton("Next page", "chevron-right", () => { pageNumberInput.value = String(Number(pageNumberInput.value) + 1); navigatePage(); }));
     editorBody.append(spellcheck.host, editorTools.toggle, editorTools.shelf);
     previewBody.append(pages, pdfTools.toggle, pdfTools.shelf);
     treePane.append(treeHeader, dependencyStatus, installTools, tree);
@@ -1017,7 +1029,7 @@
           state.root = ""; state.path = ""; state.original = ""; state.revision = "";
           pdfRenderVersion++;
           monitorVersion++; clearExternalNotice();
-          state.build = ""; state.pdf = null; state.history = []; state.historyIndex = -1;
+          state.build = ""; setPdf(null); state.history = []; state.historyIndex = -1;
           source.value = ""; source.disabled = true; spellcheck?.schedule(); pages.replaceChildren();
           main.replaceChildren(); download.hidden = true;
           projectName.textContent = "No project open"; projectName.title = "";
