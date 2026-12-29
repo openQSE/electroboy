@@ -4595,6 +4595,7 @@
       nextTerminal.open(host);
       window.ElectroBoyAgentSidebar?.install(host, nextTerminal, {
         current: () => terminalSessionId === selectedSessionId ? selectedSession() : null,
+        historyScope: agentInputHistoryScope,
         paneUrl: () => paneUrl("agent", null),
         contextUrl,
         error: (message) => appendOutput(message + "\n", "error"),

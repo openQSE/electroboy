@@ -85,3 +85,32 @@
   background: var(--panel, Canvas);
   pointer-events: none;
 }
+
+.agent-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.agent-sidebar-title > span,
+.agent-sidebar-title > input {
+  min-width: 0;
+  text-transform: none;
+  font: inherit;
+}
+
+.agent-sidebar-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+
+.agent-sidebar-title > input {
+  width: 30em;
+  color: inherit;
+  background: var(--theme-panel, #151b29);
+  border: 1px solid var(--theme-accent, #66d9e8);
+  border-radius: 4px;
+}

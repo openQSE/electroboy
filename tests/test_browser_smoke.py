@@ -3196,13 +3196,16 @@ def test_sidebar_menu_captures_selection_and_opens_independent_window(tmp_path):
     const host = document.getElementById("host");
     let session = { session_id: "root", interactive: true, status: "running", metadata: {provider:"codex"} };
     const requests = [], targets = [], errors = [];
-    window.open = () => ({ location: {replace: url => targets.push(new URL(url))} });
+    window.open = () => ({ sessionStorage, location: {replace: url => targets.push(new URL(url))} });
+    window.ElectroBoyInputHistory = {loadEntries: scope =>
+      scope.localSessionId === "child1" ? ["older", "Recent discussion"] : []};
     window.fetch = async (_, options) => {
       requests.push(JSON.parse(options.body));
       return {ok: true, json: async () => ({session_id: "child" + requests.length})};
     };
     ElectroBoyAgentSidebar.install(host, {getSelection: () => window.getSelection().toString()}, {
       current: () => session, paneUrl: () => "/pane/agent?workspace_id=w&pane_instance_id=old",
+      historyScope: () => ({projectRoot: "/project", localSessionId: session.session_id}),
       contextUrl: url => url, refresh: () => {}, error: text => errors.push(text),
     });
     async function choose(label) {
@@ -3219,6 +3222,27 @@ def test_sidebar_menu_captures_selection_and_opens_independent_window(tmp_path):
       await choose("Inherit entire context");
       session.session_id = "child1";
       await choose("Summary");
+      function title(id) {
+        const header = document.createElement("span");
+        header.textContent = "AI Agent";
+        document.body.append(header);
+        ElectroBoyAgentSidebar.installTitle(header, id);
+        return header;
+      }
+      const first = title("child1");
+      if (first.textContent !== "AI Agent: highlight me" ||
+          title("child2").querySelector("span").textContent !== "Recent discussion") return;
+      first.dispatchEvent(new MouseEvent("dblclick"));
+      const editor = first.querySelector("input");
+      editor.value = "New topic";
+      editor.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter"}));
+      if (title("child1").querySelector("span").textContent !== "New topic") return;
+      first.dispatchEvent(new MouseEvent("dblclick"));
+      first.querySelector("input").value = "Cancelled";
+      first.querySelector("input").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"}));
+      if (first.querySelector("span").textContent !== "New topic") return;
+      if (requests.some(request => "title" in request || "topic" in request) ||
+          targets.some(url => url.searchParams.has("title") || url.searchParams.has("topic"))) return;
       window.open = () => null;
       await choose("Summary");
       if (requests.length === 2 && requests[0].focus === "highlight me" && requests[0].mode === "inherit"

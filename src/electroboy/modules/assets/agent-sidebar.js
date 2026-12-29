@@ -3,6 +3,77 @@
 
   let dismiss = () => {};
 
+  const titleKey = id => "electroboy.sidebar.title:" + id;
+
+  function readTitle(id) {
+    try { return sessionStorage.getItem(titleKey(id)); }
+    catch { return ""; }
+  }
+
+  function saveTitle(target, id, title) {
+    try { target.sessionStorage.setItem(titleKey(id), title); }
+    catch { /* The sidebar still works when browser storage is disabled. */ }
+  }
+
+  function sidebarTopic(api, session, focus) {
+    const scope = api.historyScope?.();
+    const recent = scope?.projectRoot && scope.localSessionId === session.session_id
+      ? window.ElectroBoyInputHistory?.loadEntries(scope).at(-1) : "";
+    const text = focus.trim() || recent || readTitle(session.session_id) ||
+      session.name || session.label || "Sidebar";
+    const topic = text.trim().replace(/\s+/g, " ");
+    return topic.length > 80 ? topic.slice(0, 79).trimEnd() + "…" : topic;
+  }
+
+  function installTitle(header, id) {
+    let topic = readTitle(id) || "Sidebar";
+    const label = document.createElement("span");
+    header.classList.add("agent-sidebar-title");
+    header.textContent += ": ";
+    header.append(label);
+    label.tabIndex = 0;
+    label.setAttribute("role", "button");
+
+    function render() {
+      label.textContent = topic;
+      label.setAttribute("aria-label", "Rename sidebar: " + topic);
+      label.title = topic + " — Double-click or press Enter to rename";
+    }
+    function edit() {
+      const input = document.createElement("input");
+      input.setAttribute("aria-label", "Sidebar title");
+      input.maxLength = 80;
+      input.value = topic;
+      label.replaceWith(input);
+      input.onkeydown = event => {
+        event.stopPropagation();
+        if (event.key === "Escape") input.value = topic;
+        if (event.key === "Enter" || event.key === "Escape") {
+          event.preventDefault();
+          input.blur();
+          label.focus();
+        }
+      };
+      input.onblur = () => {
+        topic = input.value.trim() || topic;
+        saveTitle(window, id, topic);
+        render();
+        input.replaceWith(label);
+      };
+      input.focus();
+      input.select();
+    }
+    header.ondblclick = () => { if (label.parentNode === header) edit(); };
+    label.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        edit();
+      }
+    };
+    render();
+  }
+
   function install(host, terminal, api) {
     function paste(session, text) {
       if (!text || api.current()?.session_id !== session.session_id) return;
@@ -90,7 +161,7 @@
         for (const [label, mode] of [["Inherit entire context", "inherit"], ["Summary", "summary"]]) {
           action(label, () => {
             close();
-            return openWindow(api, session.session_id, mode, focus);
+            return openWindow(api, session.session_id, mode, focus, sidebarTopic(api, session, focus));
           }, reason);
         }
         position();
@@ -100,7 +171,7 @@
     }, true);
   }
 
-  async function openWindow(api, parent, mode, focus) {
+  async function openWindow(api, parent, mode, focus, topic) {
     const popup = window.open("", "_blank", "popup=yes,width=1000,height=780,resizable=yes");
     if (!popup) throw new Error("Allow popups to open a sidebar.");
     try {
@@ -119,7 +190,10 @@
       url.searchParams.set("popped", "1");
       url.searchParams.set("sidebar", "1");
       url.searchParams.set("session_id", result.session_id);
-      if (!popup.closed) popup.location.replace(url.href);
+      if (!popup.closed) {
+        saveTitle(popup, result.session_id, topic);
+        popup.location.replace(url.href);
+      }
       api.refresh();
     } catch (error) {
       popup.close();
@@ -127,5 +201,5 @@
     }
   }
 
-  window.ElectroBoyAgentSidebar = Object.freeze({ install });
+  window.ElectroBoyAgentSidebar = Object.freeze({ install, installTitle });
 })();
