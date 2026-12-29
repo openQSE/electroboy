@@ -24,11 +24,10 @@ def codex_interactive_command(
 ) -> list[str]:
     """Build a scrollback-preserving command for the interactive Codex TUI."""
 
-    command = [executable, *args]
+    command = [executable, *(arg for arg in args if arg != "--no-alt-screen")]
     if "--cd" not in command and "-C" not in command:
         command.extend(["--cd", str(Path(root).resolve())])
-    if "--no-alt-screen" not in command:
-        command.append("--no-alt-screen")
+    command.append("--no-alt-screen")
     if "--sandbox" not in command and "-s" not in command:
         command.extend(["--sandbox", sandbox])
     return command

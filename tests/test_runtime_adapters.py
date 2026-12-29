@@ -305,13 +305,16 @@ class RuntimeAdapterTests(unittest.TestCase):
             )
 
         self.assertIn("resume", command)
-        self.assertIn("--no-alt-screen", command)
+        self.assertEqual(command.count("--no-alt-screen"), 1)
         self.assertIn("019f3cb6-60c3-7320-896b-e5eb9a6a8dd2", command)
 
     def test_codex_interactive_command_preserves_configured_options(self) -> None:
         command = codex_interactive_command(
             "/tmp/project",
-            args=["--no-alt-screen", "-C", "/tmp/override", "-s", "read-only"],
+            args=[
+                "--no-alt-screen", "-C", "/tmp/override",
+                "-s", "read-only", "--no-alt-screen",
+            ],
         )
 
         self.assertEqual(command.count("--no-alt-screen"), 1)

@@ -101,6 +101,7 @@ def test_launch_is_idle_and_deduplicated(tree, monkeypatch):
     child = state.session_by_id("tree", result["session_id"])
     assert agent_sidebars._launch(request)["session_id"] == child.session_id
     assert calls == [(sys.executable, parent.cwd, "parent", "inherit", "a\nb")]
+    assert child.command.count("--no-alt-screen") == 1
     assert child.command[-2:] == ["resume", "child"]
     assert "a\nb" not in str(child.metadata)
     assert state.selected_session("tree") is parent

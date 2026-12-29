@@ -8904,7 +8904,7 @@ eval(`(async () => {
         self.assertTrue(started)
         self.assertEqual(session.kind, "creative-writing")
         self.assertIn("codex", session.command[0])
-        self.assertIn("--no-alt-screen", session.command)
+        self.assertEqual(session.command.count("--no-alt-screen"), 1)
         self.assertIn("--cd", session.command)
         self.assertIn("creative writing collaborator", session.command[-1])
         self.assertIn("chapters/chapter-01.md", session.command[-1])
@@ -9880,7 +9880,7 @@ eval(`(async () => {
             [older_session_id],
         )
         self.assertEqual(session.command[-2:], ["resume", provider_session_id])
-        self.assertIn("--no-alt-screen", session.command)
+        self.assertEqual(session.command.count("--no-alt-screen"), 1)
         self.assertEqual(
             session.metadata["provider_session_id"],
             provider_session_id,
