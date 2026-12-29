@@ -4598,6 +4598,7 @@
         paneUrl: () => paneUrl("agent", null),
         contextUrl,
         error: (message) => appendOutput(message + "\n", "error"),
+        composer: agentInput,
         paste: insertTextAtCursor,
         refresh: async () => {
           const workspace = contextId;

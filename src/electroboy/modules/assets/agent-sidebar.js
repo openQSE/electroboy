@@ -4,6 +4,24 @@
   let dismiss = () => {};
 
   function install(host, terminal, api) {
+    function paste(session, text) {
+      if (!text || api.current()?.session_id !== session.session_id) return;
+      const input = api.composer;
+      if (session.metadata?.provider !== "codex" || !input) return api.paste(text);
+      if (input.disabled || api.current()?.status !== "running") return;
+      input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus({ preventScroll: true });
+    }
+
+    host.addEventListener("paste", (event) => {
+      const session = api.current();
+      if (session?.metadata?.provider !== "codex") return;
+      event.preventDefault();
+      event.stopPropagation();
+      paste(session, event.clipboardData?.getData("text/plain"));
+    }, true);
+
     let captured = null;
     host.addEventListener("mousedown", (event) => {
       captured = event.button === 2
@@ -63,7 +81,7 @@
       action("Paste", async () => {
         close();
         const text = await navigator.clipboard.readText();
-        if (api.current()?.session_id === session.session_id) api.paste(text);
+        paste(session, text);
       });
       action("Open Sidebar", () => {
         menu.replaceChildren();

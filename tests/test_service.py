@@ -1841,6 +1841,7 @@ eval(`${code}
         for surface in (app, pane_window):
             self.assertIn('session.metadata?.provider === "codex"', surface)
             self.assertIn("configureViewport(existing.terminal, continuous)", surface)
+            self.assertIn("composer: agentInput", surface)
         self.assertIn("function refreshViewportLock(terminal", terminal_behavior)
         self.assertIn("function restoreLockedViewport(terminal, state)", terminal_behavior)
         self.assertIn("function followOutput(terminal)", terminal_behavior)
