@@ -303,6 +303,16 @@
       slider.value = String(row);
     }
 
+    function afterWrite() {
+      sync();
+      if (!anchor) return;
+      // xterm 5.3 reports dirty rows relative to the live screen. When the
+      // viewport straddles history and the screen, repaint the visible overlap.
+      const buffer = activeBuffer(terminal);
+      const first = buffer.baseY - buffer.viewportY;
+      if (first > 0 && first < terminal.rows) terminal.refresh(first, terminal.rows - 1);
+    }
+
     function move(row) {
       state.viewportInteractionEpoch += 1;
       const bottom = activeBuffer(terminal).baseY;
@@ -442,7 +452,7 @@
 
     sync();
     return {
-      sync, fit,
+      sync, fit, afterWrite,
       reading: () => Boolean(anchor),
       follow() {
         remainder = 0;
@@ -565,7 +575,7 @@
       completed = true;
       state.writing = false;
       if (state.controller) {
-        if (item.generation === state.generation) state.controller.sync();
+        if (item.generation === state.generation) state.controller.afterWrite();
       } else if (
         item.generation === state.generation &&
         restoreLockedViewport(terminal, state)

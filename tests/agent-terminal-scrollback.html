@@ -26,6 +26,36 @@
       deltaY, deltaMode: 1, bubbles: true, cancelable: true,
     }));
 
+    if (location.search === "?redraw") {
+      // Reproduce independently so a jump cannot mask a stale painted row.
+      const findings = [];
+      const paintedRows = () => Array.from(host.querySelector(".xterm-rows").children,
+        row => row.textContent.trimEnd());
+      const mismatches = () => paintedRows().flatMap((text, i) =>
+        text === term.buffer.active.getLine(term.buffer.active.viewportY + i)
+          .translateToString(true) ? [] : [i]);
+
+      // Leave the cursor at the top before the update. Moving it there in
+      // the same write would dirty the intervening rows and hide the bug.
+      await write(lines(1000) + "\x1b[H");
+      wheel(-5);
+      await paint();
+      await write("changed\x1b[H");
+      await paint();
+      const stale = mismatches();
+      wheel(5);
+      await paint();
+      wheel(-5);
+      await paint();
+      if (stale.length) {
+        findings.push("stale rows " + JSON.stringify(stale) +
+          ", after round trip " + JSON.stringify(mismatches()));
+      }
+
+      if (findings.length) throw Error(findings.join(" | "));
+      return "Passed redraw checks";
+    }
+
     function verify(expected, painted = false) {
       const row = buffer.viewportY;
       const label = buffer.getLine(row).translateToString(true);
