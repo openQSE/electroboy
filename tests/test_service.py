@@ -2059,6 +2059,7 @@ eval(`${code}
         self.assertIn("terminal.hasSelection()", terminal_behavior)
         self.assertIn("navigator.clipboard.writeText", terminal_behavior)
         self.assertIn("terminal.registerMarker", terminal_behavior)
+        self.assertIn("marker(row - anchorOffset)", terminal_behavior)
         self.assertIn("terminal.refresh(first, terminal.rows - 1)", terminal_behavior)
         self.assertIn("terminal.scrollToBottom()", terminal_behavior)
         self.assertIn("terminal.scrollToLine(snapshot.marker.line)", terminal_behavior)

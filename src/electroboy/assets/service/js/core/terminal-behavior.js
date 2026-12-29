@@ -271,6 +271,7 @@
     root.append(slider, notice);
 
     let anchor = null;
+    let anchorOffset = 0;
     let selectionStart = null;
     let remainder = 0;
     let touchY = 0;
@@ -282,19 +283,23 @@
 
     function setAnchor(row) {
       anchor?.dispose();
-      anchor = row === null ? null : marker(row);
+      // A fractional departure can still display the first live row.
+      // Screen erasure disposes its marker, so track the preceding history row.
+      anchorOffset = row > 0 && row === activeBuffer(terminal).baseY ? 1 : 0;
+      anchor = row === null ? null : marker(row - anchorOffset);
     }
 
     function sync() {
       const buffer = activeBuffer(terminal);
       if (anchor && anchor.line < 0) {
+        // If only the preceding row expired, the requested row is now zero.
+        notice.hidden = anchorOffset === 1;
         setAnchor(0);
-        notice.hidden = false;
       }
       if (selectionStart && selectionStart.line < 0) {
         terminal.clearSelection();
       }
-      const row = Math.min(anchor?.line ?? buffer.baseY, buffer.baseY);
+      const row = Math.min(anchor ? anchor.line + anchorOffset : buffer.baseY, buffer.baseY);
       if (row !== buffer.viewportY) terminal.scrollToLine(row);
       const visible = terminal.rows / (terminal.rows + buffer.baseY);
       slider.style.setProperty("--visible-rows", (100 * visible) + "%");
@@ -422,7 +427,7 @@
     function fit(addon) {
       const epoch = state.viewportInteractionEpoch;
       const cols = terminal.cols;
-      const top = anchor && anchor.line >= 0 ? position(anchor.line) : null;
+      const top = anchor && anchor.line >= 0 ? position(anchor.line + anchorOffset) : null;
       const selection = terminal.getSelectionPosition();
       const start = selection && position(selection.start.y, selection.start.x);
       const end = selection && position(selection.end.y, selection.end.x);

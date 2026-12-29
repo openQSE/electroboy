@@ -52,6 +52,21 @@
           ", after round trip " + JSON.stringify(mismatches()));
       }
 
+      api.followOutput(term);
+      wheel(-0.25);
+      const before = buffer.viewportY;
+      await write("\x1b[H\x1b[2J\x1b[3J");
+      await paint();
+      if (buffer.viewportY !== before) {
+        findings.push("fractional scroll jumped from " + before + " to " + buffer.viewportY);
+      }
+
+      await write(lines(10));
+      await paint();
+      if (buffer.viewportY !== before) findings.push("fractional scroll followed output");
+      wheel(-0.75);
+      if (buffer.viewportY !== before - 1) findings.push("lost fractional movement");
+
       if (findings.length) throw Error(findings.join(" | "));
       return "Passed redraw checks";
     }
