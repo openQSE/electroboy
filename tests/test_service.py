@@ -202,6 +202,8 @@ class ServiceTests(unittest.TestCase):
         self.assertIn('iconButton(`Rename ${entry.path}`', latex_script)
         self.assertIn('iconButton(`Delete ${entry.path}`', latex_script)
         latex_styles = read_service_text_asset("css/latex.css", modules)
+        self.assertIn(".latex-tree { width:16%", latex_styles)
+        self.assertIn(".latex-editor-pane, .latex-preview { flex:1;", latex_styles)
         self.assertIn(".latex-tree-row.directory", latex_styles)
         self.assertIn("var(--theme-accent-soft", latex_styles)
         self.assertIn(".latex-source", latex_styles)
@@ -314,6 +316,11 @@ eval(`(() => {
   setTreeExpanded(true); assert.equal(treePane.hidden,false);
   assert.equal(editorPane.style.width,"400px"); assert.equal(treePane.style.width,"200px");
   assert.equal(entries.get("electroboy.latex.tree.open"),"true");
+  assert.equal(editorPane.style.flex, "none");
+  setEditorWidth("");
+  setTreeExpanded(false); setTreeExpanded(true);
+  assert.equal(editorPane.style.flex, "");
+  assert.equal(editorPane.style.width, "");
 })()`);
 '''
         result = subprocess.run([shutil.which("node"), "-e", script], input=source,

@@ -160,16 +160,21 @@
     treeToggle.className = "latex-tree-toggle";
     treeToggle.setAttribute("aria-controls", treePane.id);
     let treeDivider;
+    function setEditorWidth(width) {
+      editorPane.style.width = width;
+      editorPane.style.flex = width ? "none" : "";
+      editorPane.style.minWidth = width ? "180px" : "";
+    }
     function setTreeExpanded(expanded, remember = true) {
       if (treeExpanded !== expanded) {
         if (!expanded) {
           expandedTreeWidth = treePane.style.width;
           expandedEditorWidth = editorPane.style.width;
           const extra = treePane.getBoundingClientRect().width + treeDivider.getBoundingClientRect().width;
-          editorPane.style.width = (editorPane.getBoundingClientRect().width + extra) + "px";
+          setEditorWidth((editorPane.getBoundingClientRect().width + extra) + "px");
         } else {
           treePane.style.width = expandedTreeWidth;
-          editorPane.style.width = expandedEditorWidth;
+          setEditorWidth(expandedEditorWidth);
         }
       }
       treeExpanded = expanded;
@@ -490,14 +495,18 @@
       state.history = []; state.historyIndex = -1;
       source.value = ""; source.disabled = true; spellcheck?.schedule(); pages.replaceChildren(); refreshTitle();
       if (attachedRoot) localStorage.setItem(projectKey(attachedRoot), state.root);
+      if (previousRoot !== state.root) {
+        treePane.style.width = expandedTreeWidth = expandedEditorWidth = "";
+        setEditorWidth("");
+      }
       try {
         const sizes = JSON.parse(localStorage.getItem("electroboy.latex.widths:" + state.root) || "null");
         if (sizes && sizes.length === 2) {
           const treeWidth = Math.max(180, Number(sizes[0]) || 180) + "px";
           const editorWidth = Math.max(180, Number(sizes[1]) || 180) + "px";
-          if (treeExpanded) { treePane.style.width = treeWidth; editorPane.style.width = editorWidth; }
+          if (treeExpanded) { treePane.style.width = treeWidth; setEditorWidth(editorWidth); }
           else { expandedTreeWidth = treeWidth; expandedEditorWidth = editorWidth;
-            editorPane.style.width = (parseFloat(treeWidth) + parseFloat(editorWidth) + 6) + "px"; }
+            setEditorWidth((parseFloat(treeWidth) + parseFloat(editorWidth) + 6) + "px"); }
         }
       } catch (_error) { /* Invalid saved sizes use the default layout. */ }
       main.replaceChildren();
@@ -948,7 +957,9 @@
       bar.tabIndex = 0; bar.setAttribute("role", "separator");
       bar.setAttribute("aria-orientation", "vertical"); bar.setAttribute("aria-label", label);
       const setWidth = (width) => {
-        pane.style.width = Math.max(180, width) + "px";
+        const size = Math.max(180, width) + "px";
+        if (pane === editorPane) setEditorWidth(size);
+        else pane.style.width = size;
         if (state.root && treeExpanded) localStorage.setItem("electroboy.latex.widths:" + state.root,
           JSON.stringify([treePane.getBoundingClientRect().width, editorPane.getBoundingClientRect().width]));
       };

@@ -5,15 +5,14 @@
 .latex-tree[hidden], .latex-divider[hidden] { display:none; }
 .latex-tree-toggle { flex:none; align-self:flex-start; width:26px; height:28px; border:1px solid var(--theme-border, #364156); border-radius:6px; background:var(--theme-panel, #1d2638); color:var(--theme-text, #d8e3f4); font:inherit; cursor:pointer; }
 .latex-tree-toggle:focus-visible { outline:2px solid var(--theme-accent, #66d9e8); }
-.latex-tree { width:24%; flex:none; background:var(--theme-panel, #f8fbff); color:var(--theme-text, #1d3348); }
-.latex-editor-pane { width:38%; flex:none; }
+.latex-tree { width:16%; flex:none; background:var(--theme-panel, #f8fbff); color:var(--theme-text, #1d3348); }
 .latex-editor-body, .latex-pdf-body { position:relative; display:flex; flex:1; min-width:0; min-height:0; overflow:hidden; }
 .latex-editor-body { min-height:120px; }
 .latex-editor-body .pane-tools-toggle, .latex-pdf-body .pane-tools-toggle { top:8px; }
 .latex-editor-body .pane-tools-shelf, .latex-pdf-body .pane-tools-shelf { flex:none; min-width:0; max-width:min(520px, 70%); }
 .latex-divider { width:6px; flex:none; cursor:col-resize; background:transparent; }
 .latex-divider:focus, .latex-divider:hover { background:var(--theme-accent, #1c7ed6); }
-.latex-preview { flex:1; min-width:260px; }
+.latex-editor-pane, .latex-preview { flex:1; min-width:260px; }
 .latex-toolbar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:5px; }
 .latex-toolbar input { min-width:60px; max-width:160px; }
 .latex-editor-toolbar { border-bottom:1px solid var(--theme-border, #2a3142); background:var(--theme-panel, #151b29); }
