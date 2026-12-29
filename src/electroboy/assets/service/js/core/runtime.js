@@ -4573,7 +4573,12 @@
       }
       const terminalSessionId = normalizeAgentTerminalSessionId(sessionId);
       const existing = agentTerminalContexts.get(terminalSessionId);
+      if (existing && existing.continuous !== null) return existing;
+      const session = agentSessions.find(item => item.session_id === terminalSessionId);
+      const continuous = session ? session.metadata?.provider === "codex" : null;
       if (existing) {
+        existing.continuous = continuous;
+        window.ElectroBoyTerminalBehavior.configureViewport(existing.terminal, continuous);
         return existing;
       }
       const host = document.createElement("div");
@@ -4607,12 +4612,14 @@
       });
       window.ElectroBoyTerminalBehavior.install(nextTerminal, {
         hideCursor: true,
+        continuous,
       });
       nextTerminal.onResize(({ cols, rows }) => {
         queueTerminalResize(cols, rows, terminalSessionId);
       });
       const context = {
         sessionId: terminalSessionId,
+        continuous,
         host,
         terminal: nextTerminal,
         fit: nextFit,
@@ -5078,6 +5085,7 @@
         const agentContext = currentAgentTerminalContext();
         if (
           agentContext &&
+          !agentContext.continuous &&
           terminalViewportLocked(agentContext.terminal) &&
           sessionIsRunning(selectedSession())
         ) {

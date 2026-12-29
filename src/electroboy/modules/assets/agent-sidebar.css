@@ -26,3 +26,62 @@
 .agent-sidebar-menu button:disabled {
   opacity: .55;
 }
+
+.xterm.continuous-terminal .xterm-viewport {
+  overflow-y: hidden;
+}
+
+.xterm.continuous-terminal .agent-scrollback {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 0 auto;
+  writing-mode: vertical-lr;
+  direction: ltr;
+  width: 14px;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--terminal-text, CanvasText) 9%, transparent);
+  --thumb-color: color-mix(in srgb, var(--terminal-text, CanvasText) 42%, transparent);
+  --thumb-height: clamp(24px, var(--visible-rows, 100%), 100%);
+  cursor: default;
+}
+
+.xterm.continuous-terminal .agent-scrollback:enabled:is(:hover, :active) {
+  --thumb-color: color-mix(in srgb, var(--terminal-text, CanvasText) 65%, transparent);
+}
+
+.xterm.continuous-terminal .agent-scrollback:disabled {
+  --thumb-color: transparent;
+}
+
+.xterm.continuous-terminal .agent-scrollback::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: var(--thumb-height);
+  border-radius: 3px;
+  background: var(--thumb-color);
+}
+
+.xterm.continuous-terminal .agent-scrollback::-moz-range-thumb {
+  width: 10px;
+  height: var(--thumb-height);
+  border: 0;
+  border-radius: 3px;
+  background: var(--thumb-color);
+}
+
+.agent-scrollback-notice {
+  position: absolute;
+  top: 0;
+  right: 18px;
+  z-index: 5;
+  padding: 2px 6px;
+  color: var(--text, CanvasText);
+  background: var(--panel, Canvas);
+  pointer-events: none;
+}

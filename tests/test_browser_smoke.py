@@ -1082,6 +1082,96 @@ const popped = pane.slice(pane.indexOf("    function setArtifactEditMode("),
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_codex_scroll_during_write_and_after_stop() -> None:
+    asset = (
+        Path(__file__).resolve().parents[1]
+        / "src/electroboy/assets/service/js/core/terminal-behavior.js"
+    )
+    script = r"""
+const assert = require("node:assert/strict");
+class Element extends EventTarget {
+  setAttribute() {}
+  classList = {add() {}};
+  style = {setProperty(name, value) { this[name] = value; }};
+  append(bar, notice) { this.bar = bar; this.notice = notice; }
+  querySelector() { return new Element(); }
+  getBoundingClientRect() { return {height: 200}; }
+}
+global.document = {createElement: () => new Element()};
+global.window = {};
+require(process.argv[1]);
+const api = window.ElectroBoyTerminalBehavior;
+const buffer = {baseY: 10000, viewportY: 10000, cursorY: 19, getLine() {}};
+const markers = new Set();
+let commit;
+const terminal = {
+  element: new Element(), buffer: {active: buffer}, rows: 20, cols: 80,
+  registerMarker(offset) {
+    const point = {line: buffer.baseY + buffer.cursorY + offset,
+                   dispose() { markers.delete(this); }};
+    markers.add(point);
+    return point;
+  },
+  onSelectionChange() {},
+  getSelectionPosition() {},
+  scrollToLine(row) { buffer.viewportY = row; },
+  write(text, done) {
+    commit = () => {
+      // Fill the buffer and evict rows before xterm's write callback.
+      for (const point of markers) point.line -= Number(text);
+      buffer.viewportY = buffer.baseY;
+      done();
+    };
+  },
+};
+api.install(terminal, {continuous: true});
+const root = terminal.element;
+assert.equal(root.bar.style["--visible-rows"], 100 * (20 / 10020) + "%");
+function wheel(deltaY) {
+  const event = Object.assign(new Event("wheel", {cancelable:true}), {deltaY, deltaMode:1});
+  root.dispatchEvent(event);
+  assert(event.defaultPrevented);
+}
+function check(row) {
+  assert.equal(buffer.viewportY, row);
+  assert.equal(Number(root.bar.value), row);
+  assert.equal(markers.size, api.viewportLocked(terminal) ? 1 : 0);
+}
+api.write(terminal, "25");
+wheel(-0.5);
+wheel(-0.5);
+check(9999);
+commit();
+check(9974);
+api.write(terminal, "25");
+wheel(-3);
+wheel(1);
+commit();
+check(9947);
+wheel(1);
+check(9948);
+api.fit(terminal, {fit() { buffer.viewportY = 10000; }});
+wheel(1);
+check(9949);
+root.bar.valueAsNumber = 5;
+root.bar.dispatchEvent(new Event("input"));
+api.write(terminal, "10");
+commit();
+check(0);
+assert.equal(root.notice.hidden, false);
+api.followOutput(terminal);
+check(10000);
+assert(!api.viewportLocked(terminal));
+wheel(-10);
+api.write(terminal, "1", () => assert.fail("stale callback"));
+api.clearWrites(terminal);
+commit();
+assert.equal(markers.size, 0);
+"""
+    subprocess.run([str(NODE), "-e", script, str(asset)], check=True)
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
 def test_terminal_behavior_locks_user_viewport_during_async_write() -> None:
     asset = (
         Path(__file__).resolve().parents[1]

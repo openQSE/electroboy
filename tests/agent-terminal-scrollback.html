@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Agent terminal scrollback regression</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+<link rel="stylesheet" href="../src/electroboy/modules/assets/agent-sidebar.css">
+<div id="host" style="width:640px;height:340px"></div>
+<output id="result">Running…</output>
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+<script src="../src/electroboy/assets/service/js/core/terminal-behavior.js"></script>
+<script>
+  async function exerciseScrollback() {
+    const host = document.querySelector("#host");
+    const term = new Terminal({cols: 60, rows: 18, scrollback: 10000, disableStdin: true});
+    term.open(host);
+    const api = window.ElectroBoyTerminalBehavior;
+    api.install(term, {hideCursor: true, continuous: true});
+    const bar = host.querySelector(".agent-scrollback");
+    const screen = host.querySelector(".xterm-screen");
+    const buffer = term.buffer.active;
+    let next = 0;
+    let checks = 0;
+    const paint = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const write = text => new Promise(done => api.write(term, text, done));
+    const lines = count => Array.from({length: count}, () => next++ + "\r\n").join("");
+    const wheel = deltaY => screen.dispatchEvent(new WheelEvent("wheel", {
+      deltaY, deltaMode: 1, bubbles: true, cancelable: true,
+    }));
+
+    function verify(expected, painted = false) {
+      const row = buffer.viewportY;
+      const label = buffer.getLine(row).translateToString(true);
+      const first = host.querySelector(".xterm-rows").firstElementChild.textContent.trim();
+      if (label !== String(expected) || row !== bar.valueAsNumber ||
+          Number(bar.max) !== buffer.baseY || (painted && first !== label)) {
+        throw Error(JSON.stringify({expected, row, label, first, thumb: bar.value}));
+      }
+      checks++;
+    }
+
+    for (const count of [500, 10000]) {
+      await write(lines(count));
+      await paint();
+      let expected = next - term.rows + 1;
+      wheel(-1);
+      verify(--expected);
+      for (let i = 0; i < 24; i++) {
+        const pending = write(lines(25));
+        wheel(-3);
+        expected -= 3;
+        verify(expected);
+        wheel(1);
+        verify(++expected);
+        await pending;
+        verify(expected);
+        await paint();
+        verify(expected, true);
+      }
+      wheel(1);
+      verify(++expected);
+      api.fit(term, {fit: () => term.resize(55, 18)});
+      await paint();
+      verify(expected, true);
+      await new Promise(done => setTimeout(done, 100));
+      do {
+        wheel(1);
+        verify(++expected);
+      } while (expected < next - term.rows + 1);
+      await paint();
+      verify(expected, true);
+    }
+
+    api.reset(term);
+    await write("A".repeat(55) + "B".repeat(55) + "C".repeat(40) + "\r\n" + lines(60));
+    wheel(1 - term.buffer.active.baseY);
+    term.select(0, 1, 55);
+    for (const cols of [25, 65]) {
+      api.fit(term, {fit: () => term.resize(cols, 18)});
+      if (term.getSelection() !== "B".repeat(55)) throw Error("Selection shifted during reflow");
+    }
+    return "Passed " + checks + " viewport checks and selection reflow";
+  }
+
+  exerciseScrollback().then(
+    message => document.querySelector("#result").textContent = message,
+    error => document.querySelector("#result").textContent = "Failed " + error,
+  );
+</script>

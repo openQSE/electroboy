@@ -250,6 +250,214 @@
     installViewportScrollTracking(terminal, state);
   }
 
+  // Codex runs inline. Only gestures change the reading anchor. In particular,
+  // xterm's asynchronous native scroll events are never evidence of intent.
+  function installContinuousViewport(terminal, state) {
+    const root = terminal.element;
+    const viewport = root.querySelector(".xterm-viewport");
+    const screen = root.querySelector(".xterm-screen");
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.className = "agent-scrollback";
+    slider.min = "0";
+    slider.setAttribute("aria-label", "Terminal scrollback");
+    slider.setAttribute("aria-orientation", "vertical");
+    const notice = document.createElement("span");
+    notice.className = "agent-scrollback-notice";
+    notice.setAttribute("role", "status");
+    notice.textContent = "Older output discarded";
+    notice.hidden = true;
+    root.classList.add("continuous-terminal");
+    root.append(slider, notice);
+
+    let anchor = null;
+    let selectionStart = null;
+    let remainder = 0;
+    let touchY = 0;
+
+    function marker(row) {
+      const buffer = activeBuffer(terminal);
+      return terminal.registerMarker(row - buffer.baseY - buffer.cursorY);
+    }
+
+    function setAnchor(row) {
+      anchor?.dispose();
+      anchor = row === null ? null : marker(row);
+    }
+
+    function sync() {
+      const buffer = activeBuffer(terminal);
+      if (anchor && anchor.line < 0) {
+        setAnchor(0);
+        notice.hidden = false;
+      }
+      if (selectionStart && selectionStart.line < 0) {
+        terminal.clearSelection();
+      }
+      const row = Math.min(anchor?.line ?? buffer.baseY, buffer.baseY);
+      if (row !== buffer.viewportY) terminal.scrollToLine(row);
+      const visible = terminal.rows / (terminal.rows + buffer.baseY);
+      slider.style.setProperty("--visible-rows", (100 * visible) + "%");
+      slider.max = String(buffer.baseY);
+      slider.disabled = !buffer.baseY;
+      slider.value = String(row);
+    }
+
+    function move(row) {
+      state.viewportInteractionEpoch += 1;
+      const bottom = activeBuffer(terminal).baseY;
+      setAnchor(row >= bottom ? null : Math.max(0, row));
+      notice.hidden = true;
+      sync();
+    }
+
+    function scroll(delta) {
+      const buffer = activeBuffer(terminal);
+      if (Math.sign(delta) !== Math.sign(remainder)) remainder = 0;
+      remainder += delta;
+      const rows = Math.trunc(remainder);
+      remainder -= rows;
+      if (rows) {
+        move(buffer.viewportY + rows);
+      } else if (delta < 0 && !anchor && buffer.baseY) {
+        // A sub-row trackpad gesture already expresses intent to stop following.
+        state.viewportInteractionEpoch += 1;
+        setAnchor(buffer.viewportY);
+      }
+    }
+
+    function rowHeight() {
+      return screen.getBoundingClientRect().height / terminal.rows || 1;
+    }
+
+    root.addEventListener("wheel", (event) => {
+      if (event.ctrlKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const scale = event.deltaMode === 1 ? 1 :
+        event.deltaMode === 2 ? terminal.rows : 1 / rowHeight();
+      scroll(event.deltaY * scale);
+    }, { capture: true, passive: false });
+    root.addEventListener("touchstart", (event) => {
+      if (event.target !== slider) touchY = event.touches[0].clientY;
+    }, { capture: true, passive: true });
+    root.addEventListener("touchmove", (event) => {
+      if (event.target === slider || event.touches.length !== 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const y = event.touches[0].clientY;
+      scroll((touchY - y) / rowHeight());
+      touchY = y;
+    }, { capture: true, passive: false });
+    root.addEventListener("keydown", (event) => {
+      if (!VIEWPORT_SCROLL_KEYS.has(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const { viewportY, baseY } = activeBuffer(terminal);
+      const targets = {
+        ArrowUp: viewportY - 1, ArrowDown: viewportY + 1,
+        PageUp: viewportY - terminal.rows, PageDown: viewportY + terminal.rows,
+        Home: 0, End: baseY,
+      };
+      remainder = 0;
+      move(targets[event.key]);
+    }, true);
+    // xterm otherwise handles the thumb press as a selection drag.
+    slider.addEventListener("mousedown", event => event.stopPropagation());
+    slider.addEventListener("input", () => {
+      remainder = 0;
+      move(slider.valueAsNumber);
+    });
+    // Native scrollTop can lag the buffer by a frame, especially during trim.
+    viewport.addEventListener("scroll", event => event.stopImmediatePropagation(), true);
+    terminal.onSelectionChange(() => {
+      selectionStart?.dispose();
+      const start = terminal.getSelectionPosition()?.start;
+      selectionStart = start ? marker(start.y) : null;
+    });
+
+    // A continuation row can disappear when columns widen. Anchor the logical
+    // line and count cells so reflow preserves both the reader and selection.
+    function wrappedWidth(row) {
+      const buffer = activeBuffer(terminal);
+      const last = buffer.getLine(row)?.getCell(terminal.cols - 1);
+      const padded = last?.getWidth() === 1 && !last.getCode() &&
+        buffer.getLine(row + 1)?.getCell(0)?.getWidth() === 2;
+      return terminal.cols - (padded ? 1 : 0);
+    }
+
+    function position(y, x = 0) {
+      const buffer = activeBuffer(terminal);
+      while (y > 0 && buffer.getLine(y)?.isWrapped) {
+        x += wrappedWidth(--y);
+      }
+      const line = marker(y);
+      return {
+        dispose: () => line.dispose(),
+        resolve() {
+          if (line.line < 0) return null;
+          let row = line.line;
+          let column = x;
+          while (buffer.getLine(row + 1)?.isWrapped) {
+            const width = wrappedWidth(row);
+            if (column < width) break;
+            column -= width;
+            row++;
+          }
+          return { row, column: Math.min(column, terminal.cols) };
+        },
+      };
+    }
+
+    function fit(addon) {
+      const epoch = state.viewportInteractionEpoch;
+      const cols = terminal.cols;
+      const top = anchor && anchor.line >= 0 ? position(anchor.line) : null;
+      const selection = terminal.getSelectionPosition();
+      const start = selection && position(selection.start.y, selection.start.x);
+      const end = selection && position(selection.end.y, selection.end.x);
+      try {
+        addon.fit();
+        if (epoch === state.viewportInteractionEpoch && cols !== terminal.cols) {
+          const target = top?.resolve();
+          if (target) setAnchor(target.row);
+          if (selection) {
+            const from = start.resolve();
+            const to = end.resolve();
+            if (from && to) {
+              const length = (to.row - from.row) * terminal.cols + to.column - from.column;
+              terminal.select(from.column, from.row, length);
+            } else {
+              terminal.clearSelection();
+            }
+          }
+        }
+        sync();
+      } finally {
+        top?.dispose();
+        start?.dispose();
+        end?.dispose();
+      }
+    }
+
+    sync();
+    return {
+      sync, fit,
+      reading: () => Boolean(anchor),
+      follow() {
+        remainder = 0;
+        move(activeBuffer(terminal).baseY);
+      },
+      clear() {
+        setAnchor(null);
+        selectionStart?.dispose();
+        selectionStart = null;
+        remainder = 0;
+        notice.hidden = true;
+      },
+    };
+  }
+
   function activeBuffer(terminal) {
     return terminal && terminal.buffer ? terminal.buffer.active : null;
   }
@@ -347,7 +555,7 @@
       return;
     }
     state.writing = true;
-    const snapshot = viewportSnapshot(terminal);
+    const snapshot = state.controller ? null : viewportSnapshot(terminal);
     const interactionEpoch = state.viewportInteractionEpoch;
     let completed = false;
     const complete = () => {
@@ -356,7 +564,9 @@
       }
       completed = true;
       state.writing = false;
-      if (
+      if (state.controller) {
+        if (item.generation === state.generation) state.controller.sync();
+      } else if (
         item.generation === state.generation &&
         restoreLockedViewport(terminal, state)
       ) {
@@ -417,6 +627,7 @@
     }
     state.queue = [];
     state.generation += 1;
+    state.controller?.clear();
     state.viewportPointerActive = false;
     state.viewportScrollPending = false;
     clearViewportLockRefresh(state);
@@ -428,6 +639,10 @@
       return false;
     }
     const state = writeStateFor(terminal);
+    if (state.controller) {
+      state.controller.follow();
+      return true;
+    }
     state.viewportInteractionEpoch += 1;
     state.viewportPointerActive = false;
     state.viewportScrollPending = false;
@@ -440,7 +655,8 @@
   }
 
   function viewportLocked(terminal) {
-    return Boolean(lockedViewport(terminalWriteStates.get(terminal)));
+    const state = terminalWriteStates.get(terminal);
+    return state?.controller ? state.controller.reading() : Boolean(lockedViewport(state));
   }
 
   function legacyCopy(text) {
@@ -482,6 +698,17 @@
     return true;
   }
 
+  function configureViewport(terminal, continuous = false) {
+    // A stream can deliver output before the session list identifies its provider.
+    const state = writeStateFor(terminal);
+    if (continuous === null || state.controller || state.trackingInstalled) return;
+    if (continuous) {
+      state.controller = installContinuousViewport(terminal, state);
+    } else {
+      installViewportTracking(terminal);
+    }
+  }
+
   function install(terminal, options = {}) {
     window.ElectroBoyTheme?.bindTerminal(terminal);
     if (!terminal) {
@@ -514,7 +741,7 @@
         );
       }
     }
-    installViewportTracking(terminal);
+    configureViewport(terminal, options.continuous);
     if (options.hideCursor === true) {
       cursorlessTerminals.add(terminal);
       hideCursor(terminal);
@@ -524,6 +751,11 @@
   function fit(terminal, fitAddon) {
     if (!terminal || !fitAddon) {
       return false;
+    }
+    const controller = terminalWriteStates.get(terminal)?.controller;
+    if (controller) {
+      controller.fit(fitAddon);
+      return true;
     }
     const snapshot = viewportSnapshot(terminal);
     try {
@@ -553,6 +785,7 @@
     }
     if (typeof terminal.clear === "function") {
       terminal.clear();
+      terminalWriteStates.get(terminal)?.controller?.sync();
       if (cursorlessTerminals.has(terminal)) {
         hideCursor(terminal);
       }
@@ -566,6 +799,7 @@
 
   window.ElectroBoyTerminalBehavior = {
     clearWrites,
+    configureViewport,
     fit,
     followOutput,
     install,
