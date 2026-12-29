@@ -196,3 +196,53 @@ cannot supply hidden details. A future design may associate provider records
 with stable item identities and support keyboard-accessible expansion and
 selection. It must preserve continuous scrolling and requires separate review.
 None of that work is a dependency or acceptance criterion for this version.
+
+## Redraw regression investigation, December 29
+
+The original fixture still passes 1,496 checks. Open the same fixture with
+`?redraw` to run three additional reproductions in Chrome with xterm 5.3.0.
+The cases use synthetic data and require no session or credentials.
+
+- Five rows above the bottom, a cursor update to live row zero leaves painted
+  row five stale. Going to the bottom and back repairs it. xterm 5.3 passes
+  the live dirty range to the renderer even when the viewport is offset.
+  The controller sees the correct viewport and has no reason to scroll.
+- After a quarter-row upward gesture, erasing the screen moves the viewport
+  from 983 to zero. The fractional gesture in `081aefa` places a marker on
+  the first mutable screen row. Erasure disposes that marker. The controller
+  mistakes disposal for eviction even though all history is still present.
+- Redrawing the same 800 lines above a fixed prompt doubles the scroll range
+  from 786 to 1,572. Commit `444ead8` consumes erase-scrollback (CSI 3 J).
+  The following replay appends to the retained history. In one local Chrome
+  replay at 130 columns by 35 rows the range grew from 1,019 to 2,003.
+  All 665 replayed rows longer than 25 trimmed characters matched earlier
+  rows. The top stayed at 919. A changing thumb alone cannot establish
+  that the top row moved. A repaint cannot remove those duplicates.
+
+### Corrections and verification
+
+1. On write completion, refresh the part of the live screen visible below
+   retained history. A reader wholly in history needs no repaint.
+2. Anchor a fractional departure from the tail one row past the last retained
+   marker. Screen erasure leaves that marker intact. A whole-row gesture
+   replaces it with the ordinary top-row marker.
+3. In continuous Codex panes, recognize the synchronized clear and redraw
+   sequence observed in recorded sessions. After prior writes commit, compare
+   the end of retained history with the scrolling region above the prompt.
+   Ignore styling, link escapes and whitespace for comparison. Require a
+   unique match of up to eight nonblank rows with at least three distinct
+   rows. Keep the original bytes for the new rows and prompt. A row spanning
+   the match boundary stays intact to avoid losing new text.
+
+Only a recognized redraw is assembled across writes. Pass through incomplete
+frames after one second of inactivity, and pass through frames over four
+million UTF-16 code units (4 × 1,024 × 1,024), unknown control sequences and
+ambiguous matches. These cases can still show duplicate history. Ordinary
+repeated output bypasses the comparison. Reset cancels pending redraws.
+
+Both fixture modes passed in Chrome with xterm 5.3.0. The redraw checks
+include a suffix replay, split control sequences, hyperlinks, repeated new
+lines, changed wrapping, a full buffer and reset during a redraw. In five
+recorded redraws the top row held and the scroll range grew by zero to
+seven rows per redraw. The 1,019-row example stayed at 1,019. These are
+local replays. Live main-pane, pop-out and tmux checks remain separate.

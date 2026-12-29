@@ -67,6 +67,81 @@
       wheel(-0.75);
       if (buffer.viewportY !== before - 1) findings.push("lost fractional movement");
 
+      // Codex redraws a scrolling region above a fixed prompt. Split the
+      // synchronized update across writes as happens in the service queue.
+      api.reset(term);
+      next = 0;
+      const history = lines(800);
+      const region = "\x1b[1;15r\x1b[1;1H";
+      await write(region + history + "\x1b[r");
+      wheel(-100);
+      await paint();
+      const prior = term.buffer.active.baseY;
+      const passage = paintedRows();
+      await write("\x1b[?2026h\x1b[r\x1b[0m\x1b[H\x1b[2J\x1b[3J\x1b[H" +
+        region + history.slice(0, 2000));
+      await write(history.slice(2000) + "\x1b[r\x1b[?2026l");
+      await paint();
+      if (term.buffer.active.baseY !== prior) {
+        findings.push("identical replay changed scroll range from " + prior +
+          " to " + term.buffer.active.baseY);
+      }
+      if (JSON.stringify(passage) !== JSON.stringify(paintedRows())) {
+        findings.push("reading position lost during replay");
+      }
+
+      // Repeat only a suffix with a link, two new identical lines and splits
+      // inside both control sequences. The prompt region stays on screen.
+      const open = "\x1b[?2026h\x1b[r\x1b[0m\x1b[H\x1b[2J\x1b[3J\x1b[H";
+      const close = "\x1b[r\x1b[?2026l";
+      const suffix = history.slice(history.indexOf("700\r\n")).replace(
+        "785", "\x1b]8;;https://example.org\x07\x1b[32m785\x1b[0m\x1b]8;;\x07",
+      );
+      await write(open.slice(0, 10));
+      await write(open.slice(10) + region + suffix + "same\r\nsame\r\n" + close.slice(0, -2));
+      await write(close.slice(-2));
+      const current = term.buffer.active;
+      const label = i => current.getLine(i).translateToString(true);
+      if (current.baseY !== prior + 2 || label(800) !== "same" || label(801) !== "same") {
+        findings.push("suffix replay lost new rows or duplicated old ones");
+      }
+      await write(region + history + "\x1b[r");
+      if (current.baseY !== prior * 2 + 2) findings.push("ordinary repeated output lost");
+
+      api.reset(term);
+      next = 0;
+      const full = lines(11000);
+      await write(region + full + "\x1b[r");
+      wheel(-9900);
+      await paint();
+      const retained = paintedRows();
+      await write(open + region + full.slice(-6000) + close);
+      await paint();
+      if (term.buffer.active.viewportY !== 100 ||
+          JSON.stringify(paintedRows()) !== JSON.stringify(retained)) {
+        findings.push("replay evicted retained history at capacity");
+      }
+
+      // A replay may end exactly at the retained boundary, with no final LF.
+      const rowText = i => term.buffer.active.getLine(i).translateToString(true);
+      const endRow = term.buffer.active.baseY - 1;
+      const replayEnd = Array.from({length: 50}, (_, i) => rowText(endRow - 49 + i));
+      await write(open + region + replayEnd.join("\r\n") + close);
+      if (term.buffer.active.viewportY !== 100) findings.push("unterminated last row duplicated");
+
+      // Old rows wrapped at 60 columns. A wider redraw prints them unbroken.
+      api.reset(term);
+      const wide = Array.from({length: 40}, (_, i) => i + "x".repeat(70) + "\r\n").join("");
+      await write(region + wide + "\x1b[r");
+      api.fit(term, {fit: () => term.resize(90, 18)});
+      const reflowed = term.buffer.active.baseY;
+      await write(open + region + wide + close);
+      if (term.buffer.active.baseY !== reflowed) findings.push("reflow duplicated history");
+
+      await write(open + region + "discarded");
+      api.reset(term);
+      await write("fresh" + close);
+      if (rowText(0) !== "fresh") findings.push("reset retained unfinished replay");
       if (findings.length) throw Error(findings.join(" | "));
       return "Passed redraw checks";
     }

@@ -250,9 +250,131 @@
     installViewportScrollTracking(terminal, state);
   }
 
+  // Codex sometimes clears the screen and reprints a suffix of history above
+  // its prompt. We consume ED 3 to retain older history, so sending that suffix
+  // to xterm again would append it and could evict the reader's marker.
+  function reconcileRedraw(terminal, frame) {
+    const buffer = activeBuffer(terminal);
+    const regions = frame.matchAll(/\x1b\[1;(\d+)r\x1b\[1;1H/g);
+    const region = Array.from(regions).at(-1);
+    if (!region || !buffer.baseY) return frame;
+    const start = region.index + region[0].length;
+    const end = frame.indexOf("\x1b[r", start);
+    if (end < 0) return frame;
+    const body = frame.slice(start, end);
+    // Only trim line-oriented repaints. Preserve the original escape sequences
+    // of the remaining rows and let xterm handle any unknown cursor operations.
+    const plain = body
+      .replace(/\x1b\]8;[^\x07\x1b\r\n]*(?:\x07|\x1b\\)/g, "")
+      .replace(/\x1b\[[\d;:]*[mK]/g, "");
+    if (plain.includes("\x1b")) return frame;
+    const rows = plain.split("\r\n");
+    if (rows.length <= Number(region[1])) return frame;
+
+    // Match the retained boundary across changes in wrapping. Require several
+    // distinct lines and a unique match within this synchronized redraw.
+    const compact = text => text.replace(/\s/g, "");
+    const tail = [];
+    let trailingBlanks = 0;
+    for (let i = buffer.baseY - 1; i >= 0 && tail.length < 8; i--) {
+      const line = compact(buffer.getLine(i).translateToString(true));
+      if (line) tail.unshift(line);
+      else if (!tail.length) trailingBlanks++;
+      if (buffer.baseY - i >= 64) break;
+    }
+    if (new Set(tail).size < 3) return frame;
+    const replay = compact(plain);
+    const boundary = tail.join("");
+    const index = replay.indexOf(boundary);
+    if (index < 0 || index !== replay.lastIndexOf(boundary)) return frame;
+    let remaining = index + boundary.length;
+    let offset = 0;
+    for (const row of rows) {
+      if (remaining > 0) {
+        remaining -= compact(row).length;
+        // A wider repaint may join a retained row and new text. Keep the
+        // entire crossing row so xterm receives its original styling.
+        if (remaining < 0) return frame.slice(0, start) + frame.slice(start + offset);
+      } else if (trailingBlanks && !row.trim()) {
+        trailingBlanks--;
+      } else {
+        return frame.slice(0, start) + frame.slice(start + offset);
+      }
+      const newline = body.indexOf("\r\n", offset);
+      if (newline < 0) {
+        return remaining ? frame : frame.slice(0, start) + "\x1b[0m" + frame.slice(end);
+      }
+      offset = newline + 2;
+    }
+    return frame;
+  }
+
+  function codexWriter(terminal, state) {
+    const opening = "\x1b[?2026h\x1b[r\x1b[0m\x1b[H\x1b[2J\x1b[3J";
+    const closing = "\x1b[?2026l";
+    let previous = "";
+    let pending = null;
+    let timer;
+
+    function clear() {
+      clearTimeout(timer);
+      pending = null;
+      previous = "";
+    }
+
+    function send(text, done, generation = state.generation) {
+      if (generation !== state.generation) return done();
+      if (pending !== null) {
+        clearTimeout(timer);
+        const combined = pending + text;
+        const end = combined.indexOf(closing);
+        const restart = combined.indexOf("\x1b[?2026h");
+        if (combined.length > 4 * 1024 * 1024 ||
+            (restart >= 0 && (end < 0 || restart < end))) {
+          clear();
+          return terminal.write(combined, done);
+        }
+        if (end < 0) {
+          pending = combined;
+          // Release incomplete frames even if a session exits mid-redraw.
+          timer = setTimeout(() => {
+            const raw = pending;
+            clear();
+            write(terminal, raw);
+          }, 1000);
+          done();
+          return;
+        }
+        clear();
+        const split = end + closing.length;
+        const redraw = reconcileRedraw(terminal, combined.slice(0, split));
+        terminal.write(redraw, () => send(combined.slice(split), done, generation));
+        return;
+      }
+      if (!text) return done();
+      const input = previous + text;
+      const index = input.indexOf(opening);
+      if (index < 0) {
+        previous = input.slice(1 - opening.length);
+        return terminal.write(text, done);
+      }
+      const split = index + opening.length - previous.length;
+      previous = "";
+      // Commit any preceding output before looking up the retained boundary.
+      terminal.write(text.slice(0, split), () => {
+        if (generation !== state.generation) return done();
+        pending = "";
+        send(text.slice(split), done);
+      });
+    }
+
+    return { send, clear };
+  }
+
   // Codex runs inline. Only gestures change the reading anchor. In particular,
   // xterm's asynchronous native scroll events are never evidence of intent.
   function installContinuousViewport(terminal, state) {
+    const writer = codexWriter(terminal, state);
     const root = terminal.element;
     const viewport = root.querySelector(".xterm-viewport");
     const screen = root.querySelector(".xterm-screen");
@@ -457,13 +579,14 @@
 
     sync();
     return {
-      sync, fit, afterWrite,
+      sync, fit, afterWrite, send: writer.send,
       reading: () => Boolean(anchor),
       follow() {
         remainder = 0;
         move(activeBuffer(terminal).baseY);
       },
       clear() {
+        writer.clear();
         setAnchor(null);
         selectionStart?.dispose();
         selectionStart = null;
@@ -607,7 +730,8 @@
       flushWriteQueue(terminal, state);
     };
     try {
-      terminal.write(item.text, complete);
+      if (state.controller) state.controller.send(item.text, complete);
+      else terminal.write(item.text, complete);
     } catch (error) {
       complete();
       throw error;
