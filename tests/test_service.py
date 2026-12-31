@@ -452,6 +452,7 @@ eval(`(async () => {
   let activeProjectRoot = "", url = "";
   const popup = {location:{replace: value => {url = value;}}, close: () => {}};
   const window = {open: () => popup};
+  const contextUrl = url => url + "&context_id=test";
   const loadProjectPayload = async () => ({active_project_root:"/project"});
   ${code}
   await openPaneDocumentFileBrowser("document");
@@ -4623,9 +4624,11 @@ run("/project", () => "/gone", async path => {
 
         self.assertIn('const SELECT_MODE = "document";', page)
         self.assertIn("Open selected document", page)
-        self.assertIn("Select a Markdown file first.", page)
+        self.assertIn("Select a file first.", page)
+        self.assertIn('new URL("/pane/media"', page)
+        self.assertIn("payload.next_offset", page)
         self.assertIn(
-            'SELECT_MODE === "document" || SELECT_MODE === "document-new"',
+            'SELECT_MODE === "document-new"\n          ? "markdown"\n          : "file"',
             page,
         )
 

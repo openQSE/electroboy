@@ -41,6 +41,7 @@ from .frontend import (
 )
 from .frontend_debug import append_frontend_debug_payload
 from .http import (
+    byte_range,
     BinaryResponse,
     HtmlResponse,
     JsonResponse,
@@ -3115,6 +3116,41 @@ def _handler_for(
             except OSError:
                 return
 
+        def stream_file(self, source, mime: str) -> None:
+            with source:
+                size = os.fstat(source.fileno()).st_size
+                requested = self.headers.get("Range")
+                try:
+                    start, end = byte_range(requested, size)
+                except ValueError:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(206 if requested else 200)
+                if requested:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                remaining = end - start + 1
+                self.send_header("Content-Length", str(remaining))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Disposition", "inline")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "sandbox")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                source.seek(start)
+                try:
+                    while remaining:
+                        chunk = source.read(min(remaining, 131072))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
         def read_json_body(self) -> dict[str, object]:
             return self._read_json_body()
 
@@ -3502,6 +3538,7 @@ def _handler_for(
                 "corkboard",
                 "code-learner",
                 "ide",
+                "media",
                 "latex",
                 "mind-map",
                 "progress",

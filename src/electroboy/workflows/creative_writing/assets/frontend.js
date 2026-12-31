@@ -8,6 +8,7 @@
     "",
     "empty",
     "artifact",
+    "media",
     "corkboard",
     "mind-map",
   ]);
@@ -1957,6 +1958,7 @@
     paneKinds: [
       "agent",
       "artifact",
+      "media",
       "latex",
       "corkboard",
       {

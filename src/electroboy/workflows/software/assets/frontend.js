@@ -1554,6 +1554,7 @@
       "agent",
       "artifact",
       "ide",
+      "media",
       "latex",
       "corkboard",
       {
