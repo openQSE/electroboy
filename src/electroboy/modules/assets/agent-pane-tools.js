@@ -18,25 +18,10 @@
     return element;
   }
 
-  function menu(label, className = "") {
-    const details = document.createElement("details");
-    details.className = `pane-tool-menu ${className}`.trim();
-    const summary = document.createElement("summary");
-    summary.className = "pane-tool-menu-trigger";
-    const text = document.createElement("span");
-    text.textContent = label;
-    const chevron = document.createElement("span");
-    chevron.className = "pane-tool-menu-chevron";
-    chevron.setAttribute("aria-hidden", "true");
-    summary.append(text, chevron);
-    const list = document.createElement("div");
-    list.className = "pane-tool-menu-list";
-    details.append(summary, list);
-    return { details, list };
-  }
+  const menu = (...args) => window.ElectroBoyPaneTools.menu(...args);
 
   function menuButton(label, action, className = "") {
-    return button(label, action, `pane-tool-menu-button ${className}`.trim());
+    return window.ElectroBoyPaneTools.menuButton(label, action, { className });
   }
 
   async function loadAgentConfig(contextUrl) {

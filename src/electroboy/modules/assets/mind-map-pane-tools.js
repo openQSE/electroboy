@@ -43,27 +43,18 @@
   }
 
   function button(label, action, post, options = {}) {
-    const control = document.createElement("button");
-    control.type = "button";
-    control.title = options.title || label;
-    control.dataset.mindMapAction = action;
-    if (options.iconOnly) {
-      control.classList.add("mind-map-tool-icon-only");
-      control.setAttribute("aria-label", options.title || label);
-    }
+    const control = window.ElectroBoyPaneTools.actionButton(label, () => post(action), {
+      title: options.title || label, icon: false, iconOnly: options.iconOnly,
+      className: options.iconOnly ? "mind-map-tool-icon-only" : "",
+      dataset: { mindMapAction: action },
+    });
+    control.querySelector(".pane-tool-button-label").classList.add("mind-map-tool-label");
     if (options.icon) {
       const icon = document.createElement("span");
       icon.className = "mind-map-tool-icon-wrap";
       icon.innerHTML = iconSvg(options.icon);
-      control.append(icon);
+      control.prepend(icon);
     }
-    if (!options.iconOnly) {
-      const text = document.createElement("span");
-      text.className = "mind-map-tool-label";
-      text.textContent = label;
-      control.append(text);
-    }
-    control.addEventListener("click", () => post(action));
     return control;
   }
 

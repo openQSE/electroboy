@@ -669,7 +669,9 @@
     const tools = editorTools.controller;
     const toolPanel = editorTools.content;
     function toolButton(label, handler, options = {}) {
-      return window.ElectroBoyPaneTools.actionButton(label, () => {
+      const tools = window.ElectroBoyPaneTools;
+      const makeButton = options.menu ? tools.menuButton : tools.actionButton;
+      return makeButton(label, () => {
         Promise.resolve().then(handler).catch(showError);
       }, options);
     }
@@ -761,19 +763,12 @@
         },
       });
     }));
-    const fileMenu = el("details", "", "pane-tool-menu pane-tool-file-menu");
-    const fileSummary = el("summary", "", "pane-tool-menu-trigger");
-    const fileChevron = el("span", "", "pane-tool-menu-chevron");
-    fileChevron.setAttribute("aria-hidden", "true");
-    fileSummary.append(el("span", "File"), fileChevron);
-    fileMenu.append(fileSummary);
-    const fileActions = el("div", "", "pane-tool-menu-list");
-    fileActions.append(toolButton("Open", () => openProject.click(), { className: "pane-tool-menu-button" }),
-      toolButton("New", () => create(false), { className: "pane-tool-menu-button" }),
-      toolButton("Save", save, { className: "pane-tool-menu-button" }),
-      toolButton("Close", async () => { if (await canLeave()) { forgetOpenFile(state.path); state.path = ""; state.original = ""; source.value = ""; source.disabled = true; spellcheck?.schedule(); clearExternalNotice(); refreshTitle(); } }, { className: "pane-tool-menu-button" }),
-      toolButton("Refresh", async () => { if (state.path && (!dirty() || confirm("Discard unsaved changes and reload this file from disk?"))) await openFile(state.path, false, true); }, { className: "pane-tool-menu-button" }));
-    fileMenu.append(fileActions);
+    const { details: fileMenu, list: fileActions } = window.ElectroBoyPaneTools.menu("File", "pane-tool-file-menu");
+    fileActions.append(toolButton("Open", () => openProject.click(), { menu: true }),
+      toolButton("New", () => create(false), { menu: true }),
+      toolButton("Save", save, { menu: true }),
+      toolButton("Close", async () => { if (await canLeave()) { forgetOpenFile(state.path); state.path = ""; state.original = ""; source.value = ""; source.disabled = true; spellcheck?.schedule(); clearExternalNotice(); refreshTitle(); } }, { menu: true }),
+      toolButton("Refresh", async () => { if (state.path && (!dirty() || confirm("Discard unsaved changes and reload this file from disk?"))) await openFile(state.path, false, true); }, { menu: true }));
     actions.append(fileMenu);
     search.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); find(event.shiftKey ? -1 : 1); } if (event.key === "Escape") { tools.close(); source.focus(); } });
     replace.addEventListener("keydown", (event) => {
