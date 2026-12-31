@@ -74,6 +74,24 @@ an empty pane with an Open action. Opening media from the file browser selects
 it and loads the file. Closing a file clears the content; closing the pane uses
 the standard pane controls.
 
+## Image and video navigation
+
+The wheel zooms around the pointer, keeping the same point of the image
+or video under it. Trackpad scrolling uses the same continuous scale.
+The View controls zoom around the center of the pane by a factor of 1.25 and show
+the current percentage. Actual size centers the media at 100%. Fit to pane
+recenters it and follows pane resizing until the next manual zoom or pan.
+
+Drag with the middle mouse button to pan. Holding Space while dragging with
+the primary button provides the same action on a Mac or
+trackpad. The cursor becomes a grabbing hand during a drag. A plain secondary
+click keeps its normal menu. Releasing the pointer, canceling a gesture or
+losing focus ends the drag. Opening or refreshing media restores fit mode.
+
+Verify pointer anchoring and the zoom readout in docked and popup panes.
+Exercise both drag gestures, cancellation, fit after resizing, and
+normal video playback. Leave the tools shelf scrollable independently.
+
 ## Pane tools
 
 The Image/Video pane has the same tool context menu, visual styling, placement,

@@ -92,7 +92,9 @@ Opening an SVG, PNG, JPEG, GIF, WebP, AVIF, MP4, WebM or Ogg video launches an
 independent **Image/Video** popup. You can also choose **Image/Video** from
 the pane selector and use its File menu to open media in place. Press **N**
 to toggle the tools shelf. Use **View** to zoom, fit the pane or return to
-actual size. Video playback and seeking use the browser's native controls
+actual size. Scroll over the media to zoom at the pointer. To pan, drag
+with the middle button or hold Space and drag with the left button.
+Video playback and seeking use the browser's native controls
 and depend on its codec support.
 
 Document panes in the browser UI can export the rendered Markdown source as

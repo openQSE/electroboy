@@ -4619,6 +4619,14 @@ run("/project", () => "/gone", async path => {
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("mode: SELECT_MODE", page)
 
+    def test_media_pane_view_controls(self) -> None:
+        script = read_service_text_asset("js/modules/media-pane.js")
+        self.assertIn('controller.addSection("view", "View")', script)
+        self.assertIn('viewport.addEventListener("wheel"', script)
+        self.assertIn('viewport.setPointerCapture(event.pointerId)', script)
+        self.assertIn('event.button === 0 && space', script)
+        self.assertNotIn('event.button === 2', script)
+
     def test_file_browser_window_html_supports_document_selection_mode(self) -> None:
         page = file_browser_window_html("~/ORNL", mode="document")
 
