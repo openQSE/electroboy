@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import BinaryIO, Protocol
 from urllib.parse import parse_qs
 
 from .http import JsonResponse, ServiceResponse
@@ -30,6 +30,8 @@ class RouteServiceConfig(Protocol):
 
 class RouteTransport(Protocol):
     """Public transport adapter used by transport-neutral routes."""
+
+    def stream_file(self, source: BinaryIO, mime: str) -> None: ...
 
     def read_json_body(self) -> dict[str, object]: ...
 

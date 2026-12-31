@@ -21,6 +21,7 @@ from electroboy.feature_artifacts import (
     resolve_artifact_path,
 )
 from electroboy.markdown_rendering import render_markdown
+from electroboy.modules.file_viewer import literal_file, read_text_file, save_text_file
 from electroboy.modules.html_previews import prepare_html_previews
 from electroboy.service.sessions import AgentSessionError
 from electroboy.state_store import StateError, StateStore
@@ -335,7 +336,11 @@ def markdown_document_html(
 ) -> tuple[str, HTTPStatus]:
     project_root = Path(project_root).expanduser().resolve()
     document_path = project_root / relative_path
-    if document_path.exists():
+    if literal_file(project_root, relative_path):
+        text, _ = read_text_file(project_root, relative_path)
+        body = '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + html.escape(text) + '</pre>'
+        status = HTTPStatus.OK
+    elif document_path.exists():
         text = document_path.read_text(encoding="utf-8")
         body = prepare_html_previews(render_markdown(text), project_root, document_path)
         body = _rewrite_document_image_sources(
@@ -545,6 +550,8 @@ def _normalize_document_target_path(target_path: str) -> str:
 
 def _ensure_document_target(project_root: Path | str, relative_path: str) -> str:
     normalized_path, document_path = _document_target_path(project_root, relative_path)
+    if document_path.exists() and literal_file(project_root, relative_path):
+        return normalized_path
     if not document_path.exists():
         document_path.parent.mkdir(parents=True, exist_ok=True)
         document_path.write_text(
@@ -636,6 +643,14 @@ def _artifact_edit_payload(
             _document_starter_markdown(markdown_path),
             encoding="utf-8",
         )
+    if artifact == "document" and literal_file(project_root, requested_path):
+        text, revision = read_text_file(project_root, document_path)
+        return {
+            "mode": "markdown", "artifact": artifact, "path": requested_path,
+            "title": title or markdown_path, "markdown_path": markdown_path,
+            "markdown": text, "revision": revision, "rich_editor": False,
+            "wrap_column": 0, "editor_font_size": editor_font_size,
+        }
     markdown_text = document_path.read_text(encoding="utf-8")
     if artifact == "document":
         markdown_text = strip_document_type_header(markdown_text)
@@ -814,6 +829,14 @@ def save_artifact_edit(
     if mode != "markdown":
         raise StateError("artifact is not backed by a structured JSONL document")
     markdown = str(payload.get("markdown") or "")
+    if artifact == "document" and (
+        payload.get("revision") or literal_file(project_root, requested_path)
+    ):
+        revision = save_text_file(project_root, requested_path, markdown, payload.get("revision"))
+        return {
+            "status": "saved", "mode": "markdown",
+            "markdown_path": requested_path, "revision": revision,
+        }
     wrap_column = _markdown_wrap_column(payload.get("wrap_column"))
     if wrap_column:
         markdown = _wrap_markdown_prose(markdown, wrap_column)
@@ -1943,6 +1966,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
               artifact: EDIT_DATA.artifact,
               path: EDIT_DATA.path || "",
               markdown: collectMarkdownDocument(),
+              revision: EDIT_DATA.revision,
               wrap_column: markdownSourceMode ? 0 : Number(EDIT_DATA.wrap_column || 0),
             }};
         const response = await fetch(contextUrl("/api/artifacts/edit"), {{
@@ -1958,6 +1982,7 @@ def _artifact_editor_page(edit_data: dict[str, object]) -> str:
           records = collectStructuredRecords();
         }}
         setDirty(false);
+        if (result.revision) EDIT_DATA.revision = result.revision;
         setStatus(`saved ${{result.markdown_path || EDIT_DATA.markdown_path}}`);
         if (window.parent) {{
           window.parent.postMessage(

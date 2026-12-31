@@ -49,6 +49,7 @@ def _preview(request: RouteRequest) -> HtmlResponse:
         title = str((params.get("title") or [""])[0]).strip() or None
         create_missing = (
             (params.get("create") or ["0"])[0] == "1"
+            and path.lower().endswith(".md")
             and request.services.contexts.project_mode(request.context_id)
             != "creative"
         )

@@ -9,7 +9,6 @@ from electroboy.state_store import StateError
 
 MAX_BROWSER_ENTRIES = 300
 MAX_BROWSER_DIRECTORY_NAVIGATION_ENTRIES = 240
-MAX_BROWSER_FILES = 300
 
 
 def create_directory(parent: Path | str, name: str) -> dict[str, str]:
@@ -48,7 +47,7 @@ def browse_directories(
                 for child in directory.iterdir()
                 if child.is_dir() and _browser_entry_visible(child, show_hidden)
             ],
-            key=lambda child: child.name.lower(),
+            key=lambda child: (child.name.lower(), child.name),
         )
     except OSError as error:
         raise StateError(f"could not read directory: {error}") from error
@@ -65,15 +64,17 @@ def browse_files(
     path: Path | str,
     *,
     show_hidden: bool = False,
+    offset: int = 0,
 ) -> dict[str, object]:
-    """Return visible child directories and files for a file picker."""
+    """Return a page of visible child directories and files."""
 
-    return _browse_matching_files(path, show_hidden=show_hidden)
+    return _browse_matching_files(path, show_hidden=show_hidden, offset=offset)
 
 
 def browse_markdown_files(
     path: Path | str,
     *,
+    offset: int = 0,
     show_hidden: bool = False,
 ) -> dict[str, object]:
     """Return child directories and Markdown files for a document picker."""
@@ -82,6 +83,7 @@ def browse_markdown_files(
         path,
         show_hidden=show_hidden,
         document_type=DOCUMENT_TYPE_MARKDOWN,
+        offset=offset,
     )
 
 
@@ -91,6 +93,7 @@ def _browse_matching_files(
     show_hidden: bool,
     suffix: str | None = None,
     document_type: str | None = None,
+    offset: int = 0,
 ) -> dict[str, object]:
     directory = _readable_directory(path)
     try:
@@ -105,7 +108,7 @@ def _browse_matching_files(
                 for child in visible_children
                 if child.is_dir()
             ],
-            key=lambda child: child.name.lower(),
+            key=lambda child: (child.name.lower(), child.name),
         )
         files = sorted(
             [
@@ -117,16 +120,18 @@ def _browse_matching_files(
                     document_type=document_type,
                 )
             ],
-            key=lambda child: child.name.lower(),
+            key=lambda child: (child.name.lower(), child.name),
         )
     except OSError as error:
         raise StateError(f"could not read directory: {error}") from error
-    directory_limit = (
-        MAX_BROWSER_DIRECTORY_NAVIGATION_ENTRIES
-        if (suffix is not None or document_type is not None) and files
-        else MAX_BROWSER_ENTRIES
-    )
-    children = directories[:directory_limit] + files[:MAX_BROWSER_FILES]
+    if document_type and files:
+        limit = MAX_BROWSER_DIRECTORY_NAVIGATION_ENTRIES
+        children = directories[:limit] + files + directories[limit:]
+    else:
+        children = directories + files
+    offset = max(0, offset)
+    page = children[offset:offset + MAX_BROWSER_ENTRIES]
+    next_offset = offset + len(page)
     return {
         "path": str(directory),
         "parent": str(directory.parent) if directory.parent != directory else None,
@@ -136,9 +141,11 @@ def _browse_matching_files(
                 "path": str(child),
                 "type": "directory" if child.is_dir() else "file",
             }
-            for child in children[:300]
+            for child in page
         ],
+        "next_offset": next_offset if next_offset < len(children) else None,
     }
+
 
 
 def _browser_file_matches(
