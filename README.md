@@ -82,7 +82,8 @@ electroboy serve --session-backend tmux
 ```
 
 In the **File** pane, choose **Tools → Actions → File → Open** to browse
-project files. Expand folders in place, use **Load more** for long listings,
+files inside or outside the active project. Expand folders in place,
+use **Load more** for long listings,
 and turn on **Show hidden** for dotfiles. Markdown opens rendered. Other
 UTF-8 text up to 8 MiB opens literally, including HTML and JSON. Choose
 **Mode → Edit** for the source. Saving checks for changes on disk.

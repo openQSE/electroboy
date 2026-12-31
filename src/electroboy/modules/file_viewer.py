@@ -1,4 +1,4 @@
-"""Project file reads shared by the document editor and media pane."""
+"""File reads shared by the document editor and media pane."""
 
 import hashlib
 from http import HTTPStatus
@@ -19,25 +19,24 @@ MEDIA = {
 }
 
 
-def project_file(root, path):
-    root = Path(root).resolve()
-    target = (root / path).resolve()
-    if not target.is_relative_to(root) or not target.is_file():
-        raise StateError(f"{target.name} is not an accessible project file")
+def viewer_file(root, path):
+    target = (Path(root) / Path(path).expanduser()).resolve()
+    if not target.is_file():
+        raise StateError(f"{target.name} is not an accessible file")
     return target
 
 
 def literal_file(root, path):
     if Path(path).suffix.lower() in {".md", ".markdown", ".mdown", ".mkd"}:
         return False
-    target = project_file(root, path)
+    target = viewer_file(root, path)
     with target.open("rb") as source:
         header = source.read(4096).decode("utf-8", errors="ignore")
     return document_type_from_text(header) != "markdown"
 
 
 def read_text_file(root, path):
-    target = project_file(root, path)
+    target = viewer_file(root, path)
     with target.open("rb") as source:
         data = source.read(TEXT_LIMIT + 1)
     if len(data) > TEXT_LIMIT:
@@ -52,7 +51,7 @@ def read_text_file(root, path):
 
 def save_text_file(root, path, text, revision):
     with _save_lock:
-        target = project_file(root, path)
+        target = viewer_file(root, path)
         original, current = read_text_file(root, target)
         if revision != current:
             raise StateError("File changed on disk. Reload before saving.")
@@ -68,7 +67,7 @@ def save_text_file(root, path, text, revision):
 def media(request):
     try:
         root = request.services.contexts.active_project_root(request.context_id)
-        target = project_file(root, request.params.get("path", [""])[0])
+        target = viewer_file(root, request.params.get("path", [""])[0])
         mime = MEDIA.get(target.suffix.lower())
         if not mime:
             return TextResponse("Unsupported media", status=HTTPStatus.UNSUPPORTED_MEDIA_TYPE)

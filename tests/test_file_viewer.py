@@ -1,12 +1,11 @@
 from http import HTTPStatus
-from types import SimpleNamespace
 
 import pytest
 
 from electroboy.modules.document_service import (
     _artifact_edit_payload, document_target_html, save_artifact_edit,
 )
-from electroboy.modules.file_viewer import TEXT_LIMIT, media, read_text_file
+from electroboy.modules.file_viewer import TEXT_LIMIT, read_text_file
 from electroboy.service.file_browser import browse_files
 from electroboy.state_store import StateError
 
@@ -72,14 +71,19 @@ def test_media_ranges(tmp_path, header, status, expected):
         assert b"abcdef"[start:end + 1] == expected
 
 
-def test_outside_media(tmp_path):
-    request = SimpleNamespace(
-        services=SimpleNamespace(contexts=SimpleNamespace(active_project_root=lambda _: tmp_path)),
-        context_id="test", params={},
-    )
-    (tmp_path / "escape.svg").symlink_to(tmp_path.parent / "outside.svg")
-    request.params["path"] = ["escape.svg"]
-    assert media(request).status == 404
+def test_external_text_preview_and_save(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    target = tmp_path / "external notes.txt"
+    target.write_text("outside")
+    page, status = document_target_html(root, str(target))
+    assert status == HTTPStatus.OK and "outside" in page
+    payload = _artifact_edit_payload(root, "document", str(target))
+    assert payload["markdown"] == "outside"
+    payload["markdown"] = "updated"
+    save_artifact_edit(root, "document", str(target), payload)
+    assert target.read_text() == "updated"
+    assert not (root / target.name).exists()
 
 
 def test_media_endpoint(tmp_path):
@@ -93,7 +97,7 @@ def test_media_endpoint(tmp_path):
     root.mkdir()
     StateStore(root).init_run(run_id="viewer")
     (root / "example.svg").write_bytes(b"<svg/>")
-    (root / "clip.webm").write_bytes(b"abcdef")
+    (tmp_path / "clip.webm").write_bytes(b"abcdef")
     (tmp_path / "outside.svg").write_bytes(b"<svg/>")
     (root / "escape.svg").symlink_to(tmp_path / "outside.svg")
     with create_server(root, port=0, state_root=tmp_path / "state") as server:
@@ -116,13 +120,16 @@ def test_media_endpoint(tmp_path):
             status, headers, data = fetch("example.svg")
             assert status == 200 and data == b"<svg/>"
             assert headers["Content-Type"] == "image/svg+xml"
-            status, headers, data = fetch("clip.webm", {"Range": "bytes=1-3"})
+            status, headers, data = fetch("../clip.webm", {"Range": "bytes=1-3"})
             assert status == 206 and data == b"bcd"
             assert headers["Content-Range"] == "bytes 1-3/6"
             assert headers["Content-Length"] == "3"
-            assert fetch("clip.webm", {"Range": "bytes=6-"})[0] == 416
-            for name in ["../outside.svg", "escape.svg", "missing.svg"]:
-                assert fetch(name)[0] == 404
+            assert fetch("../clip.webm", {"Range": "bytes=6-"})[0] == 416
+            for name in [str(tmp_path / "outside.svg"), "../outside.svg", "escape.svg"]:
+                status, headers, data = fetch(name)
+                assert status == 200 and data == b"<svg/>"
+            assert fetch("missing.svg")[0] == 404
+            assert fetch("..")[0] == 404
         finally:
             server.shutdown()
             thread.join(timeout=3)
