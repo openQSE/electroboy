@@ -151,6 +151,30 @@
     return control;
   }
 
+  function menuButton(label, action, options = {}) {
+    return actionButton(label, action, {
+      ...options,
+      className: ("pane-tool-menu-button " + (options.className || "")).trim(),
+    });
+  }
+
+  function menu(label, className = "") {
+    const details = document.createElement("details");
+    details.className = `pane-tool-menu ${className}`.trim();
+    const summary = document.createElement("summary");
+    summary.className = "pane-tool-menu-trigger";
+    const text = document.createElement("span");
+    text.textContent = label;
+    const chevron = document.createElement("span");
+    chevron.className = "pane-tool-menu-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    summary.append(text, chevron);
+    const list = document.createElement("div");
+    list.className = "pane-tool-menu-list";
+    details.append(summary, list);
+    return { details, list };
+  }
+
   function buttonGroup(className = "") {
     const wrapper = document.createElement("div");
     wrapper.className = `pane-tool-button-group ${className}`.trim();
@@ -337,5 +361,5 @@
     };
   }
 
-  window.ElectroBoyPaneTools = { actionButton, buttonGroup, create, iconSvg };
+  window.ElectroBoyPaneTools = { actionButton, buttonGroup, create, iconSvg, menu, menuButton };
 })();

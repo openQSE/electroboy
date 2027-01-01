@@ -439,7 +439,7 @@
       parameters.set("path", path || ".");
       parameters.set(
         "mode",
-        SELECT_MODE === "document" || SELECT_MODE === "document-new"
+        SELECT_MODE === "document-new"
           ? "markdown"
           : "file",
       );
@@ -447,12 +447,15 @@
       return `/api/files/browse?${parameters.toString()}`;
     }
 
-    async function fetchDirectory(path) {
-      const response = await fetch(browseUrl(path), { cache: "no-store" });
+    const nextPages = new Map();
+    async function fetchDirectory(path, offset = 0) {
+      const url = new URL(browseUrl(path), window.location.origin);
+      url.searchParams.set("offset", String(offset));
+      const response = await fetch(url, { cache: "no-store" });
       const payload = await response.json().catch(() => ({ error: "browse failed" }));
-      if (!response.ok) {
-        throw new Error(payload.error || "browse failed");
-      }
+      if (!response.ok) throw new Error(payload.error || "browse failed");
+      nextPages.set(path, payload.next_offset);
+      if (!offset) nextPages.set(payload.path, payload.next_offset);
       return payload;
     }
 
@@ -634,6 +637,27 @@
       for (const child of childCache.get(entry.path) || []) {
         appendEntry(container, child, depth + 1);
       }
+      const offset = nextPages.get(entry.path);
+      if (offset != null) {
+        const more = document.createElement("button");
+        more.className = "browser-button";
+        more.textContent = "Load more";
+        more.addEventListener("keydown", (event) => event.stopPropagation());
+        more.style.marginLeft = ((depth + 1) * 18) + "px";
+        more.addEventListener("click", async () => {
+          more.disabled = true;
+          try {
+            const children = childCache.get(entry.path);
+            const page = await fetchDirectory(entry.path, offset);
+            children.push(...page.entries);
+            render();
+          } catch (error) {
+            more.disabled = false;
+            selectedPathLabel.textContent = error.message;
+          }
+        });
+        container.append(more);
+      }
     }
 
     function selectEntry(entry, options = {}) {
@@ -710,7 +734,7 @@
         return selectedType === "file";
       }
       if (SELECT_MODE === "document") {
-        return selectedType === "file" && /\.md$/i.test(selectedPath);
+        return selectedType === "file";
       }
       if (SELECT_MODE === "file-open") {
         return selectedType === "file" && (
@@ -863,7 +887,7 @@
           : SELECT_MODE === "project-new"
             ? "Select a project directory or enter a new folder name."
           : SELECT_MODE === "document"
-            ? "Select a Markdown file first."
+            ? "Select a file first."
             : "Select a directory first.";
         return;
       }
@@ -875,7 +899,21 @@
         : SELECT_MODE === "project-new" && selectedType === "directory"
           ? projectNewTargetPath()
           : selectedPath;
-      if (window.opener) {
+      if (SELECT_MODE === "document" && !SELECTION_CHANNEL &&
+          /\.(svg|png|jpe?g|gif|webp|avif|mp4|webm|ogg|ogv)$/i.test(outputPath)) {
+        const target = new URL("/pane/media", location.origin);
+        for (const key of ["context_id", "workspace_id", "connection_id", "lease_token",
+                           "workflow_id", "workflow_pane_kinds", "workflow_label"]) {
+          if (SEARCH_PARAMETERS.has(key)) target.searchParams.set(key, SEARCH_PARAMETERS.get(key));
+        }
+        target.searchParams.set("media_path", outputPath);
+        target.searchParams.set("popped", "1");
+        if (!window.open(target.href, "_blank", "popup,width=980,height=720,resizable=yes")) {
+          selectedPathLabel.textContent = "Media popup blocked. Allow popups and try again.";
+          return;
+        }
+        rememberDirectory(outputPath);
+      } else if (window.opener) {
         rememberDirectory(outputPath);
         window.opener.postMessage(
           {
@@ -897,6 +935,7 @@
     });
     refreshPath.addEventListener("click", () => {
       childCache.clear();
+      nextPages.clear();
       navigateTo(currentPath || pathInput.value || ".");
     });
     createFolder.addEventListener("click", createSelectedFolder);
@@ -904,6 +943,7 @@
     newDocumentName.addEventListener("input", updateSelectedPath);
     showHidden.addEventListener("change", () => {
       childCache.clear();
+      nextPages.clear();
       navigateTo(currentPath || pathInput.value || ".");
     });
     selectPath.addEventListener("click", selectCurrentPath);

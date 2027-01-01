@@ -81,6 +81,22 @@ electroboy serve --port 9001
 electroboy serve --session-backend tmux
 ```
 
+In the **File** pane, choose **Tools → Actions → File → Open** to browse
+files inside or outside the active project. Expand folders in place,
+use **Load more** for long listings,
+and turn on **Show hidden** for dotfiles. Markdown opens rendered. Other
+UTF-8 text up to 8 MiB opens literally, including HTML and JSON. Choose
+**Mode → Edit** for the source. Saving checks for changes on disk.
+
+Opening an SVG, PNG, JPEG, GIF, WebP, AVIF, MP4, WebM or Ogg video launches an
+independent **Image/Video** popup. You can also choose **Image/Video** from
+the pane selector and use its File menu to open media in place. Press **N**
+to toggle the tools shelf. Use **View** to zoom, fit the pane or return to
+actual size. Scroll over the media to zoom at the pointer. To pan, drag
+with the middle button or hold Space and drag with the left button.
+Video playback and seeking use the browser's native controls
+and depend on its codec support.
+
 Document panes in the browser UI can export the rendered Markdown source as
 Markdown, DOCX, or PDF. The export button opens the browser save picker when
 available and falls back to a normal download otherwise.

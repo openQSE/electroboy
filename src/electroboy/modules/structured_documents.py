@@ -31,6 +31,7 @@ def _editor(request: RouteRequest) -> HtmlResponse:
         title = str((params.get("title") or [""])[0]).strip() or None
         create_missing = (
             str((params.get("create") or [""])[0]) == "1"
+            and requested_path.lower().endswith(".md")
             and request.services.contexts.project_mode(request.context_id)
             != "creative"
         )

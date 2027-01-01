@@ -87,7 +87,7 @@
       return;
     }
     const popup = window.open(
-      fileBrowserUrl(current.activeProjectRoot, "document"),
+      runtimeApi.http.contextUrl(fileBrowserUrl(current.activeProjectRoot, "document")),
       "electroboy-document-browser",
       PANE_POPUP_FEATURES,
     );
@@ -133,7 +133,7 @@
         data.path,
       );
       if (target) {
-        runtimeApi.modules.invoke("documents", "openDocumentTarget", target);
+        runtimeApi.modules.invoke("documents", "openDocumentTarget", target, null, { createMissing: data.mode === "document-new" });
       }
       return true;
     }
@@ -167,6 +167,7 @@
   window.ElectroBoyFrontend.registerModule({
     id: "file-browser",
     label: "File Browser",
+    panes: [{ id: "media", label: "Image/Video" }],
     capabilities: ["directory-picker", "file-picker"],
     actions: {
       fileBrowserUrl: (runtime, ...args) => invoke(runtime, fileBrowserUrl, args),

@@ -575,7 +575,7 @@
       if (root && selected.startsWith(`${root}/`)) {
         relativePath = selected.slice(root.length + 1);
       }
-      return documentTargetFromInput(relativePath);
+      return { path: relativePath, label: relativePath.replace(/\.md$/i, "") || relativePath };
     }
 
     function registerDocumentTarget(target) {
@@ -996,6 +996,7 @@
               title: target.label || target.path || "Document",
               target,
               navigationTarget: target,
+              createMissing: options.createMissing,
               fragment: window.ElectroBoyDocumentNavigation.location(
                 options.navigationLocation,
               ).fragment,
@@ -1025,6 +1026,7 @@
       showArtifactPreview("document", {
         target,
         navigationLocation,
+        createMissing: options.createMissing,
         replaceActivePane: options.replaceActivePane !== false,
       });
       refreshDocumentTargetSwitchers();

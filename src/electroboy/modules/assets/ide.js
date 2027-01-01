@@ -1005,8 +1005,8 @@
     }
 
     function menuButton(label, action, disabled = false) {
-      const button = window.ElectroBoyPaneTools?.actionButton
-        ? window.ElectroBoyPaneTools.actionButton(label, null, {
+      const button = window.ElectroBoyPaneTools?.menuButton
+        ? window.ElectroBoyPaneTools.menuButton(label, null, {
           className: "ide-menu-item",
           icon: ideButtonIcon(label),
         })

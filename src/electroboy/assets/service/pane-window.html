@@ -893,6 +893,7 @@
   <script src="/assets/service/js/modules/document-navigation.js"></script>
   <script src="/assets/service/js/modules/agent-pane-tools.js"></script>
   <script src="/assets/service/js/modules/file-pane-tools.js"></script>
+  <script src="/assets/service/js/modules/media-pane.js"></script>
   <script src="/assets/service/js/modules/corkboard-pane-tools.js"></script>
   <script src="/assets/service/js/modules/agenda-pane-tools.js"></script>
   <script src="/assets/service/js/modules/mind-map-pane-tools.js"></script>
@@ -965,6 +966,7 @@
       { id: "agent", label: "AI Agent" },
       { id: "progress", label: "Progress", singleton: true },
       { id: "artifact", label: "File" },
+      { id: "media", label: "Image/Video" },
       { id: "corkboard", label: "Corkboard" },
       { id: "agenda", label: "Agenda" },
       { id: "assignments", label: "Assignments" },
@@ -996,6 +998,7 @@
     let artifactKind = compatibleArtifactKind(
       params.get("artifact") || paneDefaultArtifactKind(),
     );
+    let newDocumentPath = "";
     let artifactDocumentPath = params.get("document_path") || "";
     let artifactDocumentTitle = params.get("document_title") || "";
     let artifactDocumentFragment = "";
@@ -1397,7 +1400,7 @@
         terminal.options.fontSize = fontSize;
         window.requestAnimationFrame(fitTerminal);
       }
-      paneFontControls.hidden = IS_ARTIFACT_PANE || PANE_KIND === "agenda" || PANE_KIND === "latex";
+      paneFontControls.hidden = IS_ARTIFACT_PANE || PANE_KIND === "agenda" || PANE_KIND === "latex" || PANE_KIND === "media";
       if (document.activeElement !== paneFontLevel) {
         paneFontLevel.value = displayFontSize(fontSize);
       }
@@ -2531,7 +2534,7 @@
           mode,
           history_project: activeProjectRoot,
         });
-        popup.location.replace(`/file-browser?${parameters.toString()}`);
+        popup.location.replace(contextUrl(`/file-browser?${parameters.toString()}`));
       } catch (error) {
         popup.close();
         throw error;
@@ -4302,7 +4305,7 @@
         parameters.set("path", artifactDocumentPath);
         parameters.set("title", artifactDocumentTitle || artifactDocumentPath);
         parameters.set("embed", "1");
-        parameters.set("create", "1");
+        if (newDocumentPath === artifactDocumentPath) parameters.set("create", "1");
         parameters.set("zoom", String(artifactZoom));
         parameters.set("version", String(artifactVersion));
         const url = new URL(
@@ -4408,7 +4411,7 @@
       if (artifactKind === "document" && artifactDocumentPath) {
         parameters.set("path", artifactDocumentPath);
         parameters.set("title", artifactDocumentTitle || artifactDocumentPath);
-        parameters.set("create", "1");
+        if (newDocumentPath === artifactDocumentPath) parameters.set("create", "1");
       }
       if (artifactKind === "route" && artifactRoutePath) {
         parameters.set("path", artifactRoutePath);
@@ -5220,6 +5223,7 @@
         try {
           const target = paneDocumentTargetFromSelectedPath(data.path);
           if (target) {
+            newDocumentPath = data.mode === "document-new" ? target.path : "";
             selectFileTarget(target);
             postDocumentFileAction("open", target);
           }
@@ -5536,6 +5540,15 @@
         PANE_KIND === "mind-map"
       ) {
         connectArtifactStream();
+      }
+      else if (PANE_KIND === "media") {
+        paneToolsTitle.textContent = "Image/Video tools";
+        window.ElectroBoyMediaPane.mount({
+          host: paneContentSurface, controller: paneToolsController,
+          contextUrl, title: paneTitle, project: loadProjectPayload,
+          initialPath: params.get("media_path") || "",
+          pop: EMBEDDED_PANE && params.get("popped") !== "1" ? requestCurrentPanePopOut : null,
+        });
       }
       else if (PANE_KIND === "scratch") showScratchPad();
       else if (PANE_KIND === "status") showStatus();

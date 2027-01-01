@@ -1867,12 +1867,9 @@
   }
 
   function paneToolButton(label, action, className = "") {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.className = `code-learner-tool-action ${className}`.trim();
-    button.addEventListener("click", action);
-    return button;
+    return window.ElectroBoyPaneTools.actionButton(label, action, {
+      className: ("code-learner-tool-action " + className).trim(),
+    });
   }
 
   function updatePaneToolbar(state) {

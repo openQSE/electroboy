@@ -18,6 +18,11 @@ from electroboy.modules.mind_map_workspace import render_mind_map_html
 from electroboy.service import create_server
 from electroboy.service.workflow_config import WorkflowConfig, save_workflow_config
 
+def read_service_tools():
+    return (Path(__file__).resolve().parents[1] /
+            "src/electroboy/assets/service/js/core/pane-tools.js").read_text() + "\n"
+
+
 CHROME = shutil.which("google-chrome") or shutil.which("chromium")
 NODE = shutil.which("node")
 
@@ -267,6 +272,8 @@ def browser_file_dom(page: str, root: Path) -> subprocess.CompletedProcess[str]:
 def test_latex_folder_chevron_expands_and_collapses(tmp_path: Path) -> None:
     asset = (Path(__file__).resolve().parents[1] /
              "src/electroboy/modules/assets/latex.js").read_text()
+    asset = (Path(__file__).resolve().parents[1] /
+             "src/electroboy/modules/assets/latex-spellcheck.js").read_text() + "\n" + asset
     pane_tools = (Path(__file__).resolve().parents[1] /
                   "src/electroboy/assets/service/js/core/pane-tools.js").read_text()
     latex_css = (Path(__file__).resolve().parents[1] /
@@ -275,16 +282,19 @@ def test_latex_folder_chevron_expands_and_collapses(tmp_path: Path) -> None:
     #host {width:800px;height:700px} """ + latex_css + """</style></head>
     <body><div id="toolbar"></div><div id="host"></div><script>
 window.ElectroBoyFrontend = {registerModule() {}};
-window.open = (url) => {
-  const channel = new URL(url, location.href).searchParams.get('selection_channel');
-  setTimeout(() => window.dispatchEvent(new MessageEvent('message', {
-    origin:location.origin, source:window,
-    data:{type:'electroboy-file-browser-select', path:'/project', selection_channel:channel},
-  })), 0);
-  return window;
+window.open = () => {
+  const picker = {location: {replace(url) {
+    const channel = new URL(url, location.href).searchParams.get('selection_channel');
+    setTimeout(() => window.dispatchEvent(Object.assign(new Event('message'), {
+      origin:location.origin, source:picker,
+      data:{type:'electroboy-file-browser-select', path:'/project', selection_channel:channel},
+    })), 0);
+  }}};
+  return picker;
 };
 let latexDiagnostics = [];
 window.fetch = async (_url, options) => {
+  if (_url === "/api/project") return {ok:true, json:async () => ({active_project_root:"/project"})};
   const body = JSON.parse(options.body);
   let payload = {};
   if (body.action === 'check') payload = {tools: {}};
@@ -356,7 +366,7 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
   shelf.querySelector('[aria-label="Close editor tools"]').click();
   document.querySelector('[aria-label="main.tex"]').click(); await pause(); await pause();
   const source = document.querySelector('.latex-source');
-  if (document.querySelector('.latex-editor-pane > .latex-status').textContent !== '') throw Error('redundant opened status');
+  if (document.querySelector('.latex-editor-pane > .latex-status:not([role])').textContent !== '') throw Error('redundant opened status');
   const originalText = source.value;
   source.value = 'x'.repeat(4000);
   if (source.wrap !== 'soft' || source.scrollWidth > source.clientWidth || source.scrollHeight <= source.clientHeight || source.value.includes('\\n')) throw Error('soft wrap failed');
@@ -423,6 +433,7 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 30));
 def test_agent_context_tools_selection_and_info(tmp_path: Path) -> None:
     asset = (Path(__file__).resolve().parents[1] /
              "src/electroboy/modules/assets/agent-pane-tools.js").read_text()
+    asset = read_service_tools() + asset
     page = """<!doctype html><html><body><div id="tools"></div><script>
 let launched = null, workspace = 'workspace-one', current = {session_id:'one', name:'Writer', status:'running',
   metadata:{provider:'codex',provider_binary:'codex-fixture-alpha',
@@ -718,6 +729,7 @@ def test_agent_termination_uses_in_app_confirmation(tmp_path: Path) -> None:
     ).read_text(encoding="utf-8")
     page = (
         "<!doctype html><html><body><div id='tools'></div><script>"
+        + read_service_tools()
         + agent_tools
         + "</script><script>"
         + r"""
@@ -2401,6 +2413,7 @@ window.setTimeout(() => {
 @pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
 def test_browser_mind_map_picker_loads_missing_project_root(tmp_path: Path) -> None:
     asset = (Path(__file__).resolve().parents[1] / "src/electroboy/modules/assets/mind-map-pane-tools.js").read_text()
+    asset = read_service_tools() + asset
     page = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 <div id="tools"></div><script>
 let openedUrl = null, navigatedUrl = '', errors = [];
@@ -2661,6 +2674,7 @@ setTimeout(() => {
 @pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
 def test_browser_mind_map_open_picker_from_closed_pane(tmp_path: Path) -> None:
     asset = (Path(__file__).resolve().parents[1] / "src/electroboy/modules/assets/mind-map-pane-tools.js").read_text()
+    asset = read_service_tools() + asset
     page = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 <div id="tools"></div><script>
 let pickerUrl = '', opened = '', sent = null;

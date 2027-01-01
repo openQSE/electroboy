@@ -231,7 +231,7 @@ def built_in_frontend_bundles() -> tuple[FrontendBundle, ...]:
             id="file-browser-module",
             label="File Browser Module",
             owner="file_browser",
-            assets=("js/modules/file-browser.js",),
+            assets=("js/modules/file-browser.js", "js/modules/media-pane.js"),
         ),
         FrontendBundle(
             id="progress",
@@ -470,6 +470,7 @@ def _contributed_assets(
             "documents.js",
         ),
         ("js/modules/html-preview.js", "electroboy.modules", "assets", "html-preview.js"),
+        ("js/modules/media-pane.js", "electroboy.modules", "assets", "media-pane.js"),
         ("js/modules/binder.js", "electroboy.modules", "assets", "binder.js"),
         (
             "js/modules/corkboard.js",
