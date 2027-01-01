@@ -70,9 +70,11 @@ Additional types require an explicit mapping and tests.
 
 The pane appears in the standard pane popup menu and follows the existing pane
 layout, lifecycle, resizing, and popup behavior. Selecting it from the menu opens
-an empty pane with an Open action. Opening media from the file browser selects
-it and loads the file. Closing a file clears the content; closing the pane uses
-the standard pane controls.
+an empty pane with Open and Open Folder actions. The pane retains open media
+in a dropdown and supports Single and Grid views. Closing a file selects a
+neighbor and closing the last one clears the pane. See the
+[collection and Grid design](media-grid-design.md) for picker, playback,
+navigation and pop-out behavior.
 
 ## Image and video navigation
 
@@ -86,7 +88,7 @@ Drag with the middle mouse button to pan. Holding Space while dragging with
 the primary button provides the same action on a Mac or
 trackpad. The cursor becomes a grabbing hand during a drag. A plain secondary
 click keeps its normal menu. Releasing the pointer, canceling a gesture or
-losing focus ends the drag. Opening or refreshing media restores fit mode.
+losing focus ends the drag. Opening or refreshing media in Single restores fit mode.
 
 Verify pointer anchoring and the zoom readout in docked and popup panes.
 Exercise both drag gestures, cancellation, fit after resizing, and
@@ -96,7 +98,7 @@ normal video playback. Leave the tools shelf scrollable independently.
 
 The Image/Video pane has the same tool context menu, visual styling, placement,
 keyboard behavior, and responsive layout as the File pane. Its File section
-provides Open, Close, and Refresh. Its View section provides zoom in, zoom out,
+provides Open, Open Folder, Close, and Refresh. Its View section provides zoom in, zoom out,
 a zoom indicator, and reset or fit to pane. Zoom applies to both image and
 video presentation without changing the media file. Disable actions that have
 no applicable target. The existing native video controls handle playback.

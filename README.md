@@ -88,14 +88,25 @@ and turn on **Show hidden** for dotfiles. Markdown opens rendered. Other
 UTF-8 text up to 8 MiB opens literally, including HTML and JSON. Choose
 **Mode → Edit** for the source. Saving checks for changes on disk.
 
-Opening an SVG, PNG, JPEG, GIF, WebP, AVIF, MP4, WebM or Ogg video launches an
-independent **Image/Video** popup. You can also choose **Image/Video** from
-the pane selector and use its File menu to open media in place. Press **N**
-to toggle the tools shelf. Use **View** to zoom, fit the pane or return to
-actual size. Scroll over the media to zoom at the pointer. To pan, drag
-with the middle button or hold Space and drag with the left button.
-Video playback and seeking use the browser's native controls
-and depend on its codec support.
+Opening an SVG, PNG, JPEG, GIF, WebP, AVIF, MP4, WebM or Ogg file from
+**File** launches an independent **Image/Video** popup. To keep several files
+together, use **Tools → Actions → File → Open** in the same Image/Video pane.
+**Open Folder** adds supported files directly inside a folder and switches
+to **Grid**. Existing files stay open and duplicates appear only once.
+
+Use the dropdown to select an open file. Switch between **Single** and
+**Grid** in the header. Click an image or a video's title to open it in
+Single. In Single, use **←** and **→** or click the chevrons at the edges
+of the canvas to cycle through open files in dropdown order. Returning to
+Grid restores your zoom and position. Use a video's
+native controls to play it directly in Grid. Starting a second video pauses
+the first. Playback depends on browser codec support.
+
+Scroll to zoom at the pointer. Pan with the middle button or hold Space
+and drag with the left button. In Grid these gestures move the entire
+collection, even during playback. Press **N** to toggle the tools shelf.
+Under **View**, choose **Fit to pane** to see the whole collection or
+**Actual size** to restore the default tile size.
 
 Document panes in the browser UI can export the rendered Markdown source as
 Markdown, DOCX, or PDF. The export button opens the browser save picker when
