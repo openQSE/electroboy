@@ -3325,7 +3325,7 @@ const picker = window.ElectroBoyFilePicker;
 
 
 @pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
-def test_media_collection_grid(tmp_path: Path) -> None:
+def test_media_collection_grid_and_popout(tmp_path: Path) -> None:
     assets = Path(__file__).resolve().parents[1] / "src/electroboy/modules/assets"
     pane = (assets / "media-pane.js").read_text()
     page = """<!doctype html><body><header></header><main style="width:750px;height:450px">
@@ -3347,7 +3347,7 @@ def test_media_collection_grid(tmp_path: Path) -> None:
     pickFile: options => pickWithHistory(options, '/two/a.svg'),
     pickFolder: options => pickWithHistory(options, '/two')
   };
-  let fail = true;
+  let fail = true, popped = false;
   window.fetch = async url => {
     const offset = new URL(url, location).searchParams.get('offset');
     const first = {entries:[
@@ -3361,13 +3361,14 @@ def test_media_collection_grid(tmp_path: Path) -> None:
   function mount(initialPath) {
     tools.replaceChildren();
     window.ElectroBoyMediaPane.mount({
-      host, title, initialPath, project:async()=>({active_project_root:'/project'}),
+      host, title, initialPath, pop:()=>{popped=true}, project:async()=>({active_project_root:'/project'}),
       contextUrl:url=>url, controller:{addSection(){
         const section=document.createElement('div'); tools.append(section); return section;
       }}
     });
     return title.querySelector('select');
   }
+  history.replaceState(null,'','/?pane_instance_id=sample');
   const select=mount('/one/a.svg');
   click('Open'); await wait(); click('Open'); await wait();
   check(select.length===2 && select.options[0].text==='/one/a.svg', 'duplicates');
@@ -3391,10 +3392,15 @@ def test_media_collection_grid(tmp_path: Path) -> None:
   grid().lastChild.querySelector('button').click();
   check(!grid() && select.value==='/two/movie.webm','video activation');
   title.querySelector('[title="Grid"]').click();
+  click('Pop');
+  history.replaceState(null,'','/?popped=1&media_source=sample');
+  const restored=mount('');
+  check(popped && restored.length===4 && restored.value===select.value,'pop');
+  check(grid().style.transform===zoom,'popup zoom');
   click('Close');
-  check(select.value==='/two/b.JPG','neighbor');
+  check(restored.value==='/two/b.JPG','neighbor');
   click('Close'); click('Close'); click('Close');
-  check(select.disabled && !grid() && !host.querySelector('video'),'close all');
+  check(restored.disabled && !grid() && !host.querySelector('video'),'close all');
   document.body.dataset.result='passed';
 })().catch(e=>document.body.dataset.result=e.message);
 </script></body>"""

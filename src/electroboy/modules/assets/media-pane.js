@@ -83,12 +83,9 @@
     hint.textContent = "Scroll to zoom. Middle-drag or hold Space and left-drag to pan.";
     view.append(row, fit, reset, hint);
     const actions = controller.addSection("actions", "Actions");
-    const handoff = "electroboy.media.popout";
-    if (pop) actions.append(tools.actionButton("Pop", () => {
-      sessionStorage.setItem(handoff, path);
-      pop();
-      setTimeout(() => sessionStorage.removeItem(handoff), 1000);
-    }));
+    const params = new URLSearchParams(location.search);
+    const source = params.get("media_source") || params.get("pane_instance_id");
+    const handoff = "electroboy.media.popout." + source;
 
     function rememberPlayback() {
       for (const player of players) {
@@ -96,6 +93,19 @@
       }
     }
 
+    if (pop) actions.append(tools.actionButton("Pop", () => {
+      rememberPlayback();
+      try {
+        sessionStorage.setItem(handoff, JSON.stringify({
+          paths, path, gridMode, gridState, positions: [...positions],
+        }));
+      } catch (error) {
+        window.alert("Cannot transfer open media: " + error.message);
+        return;
+      }
+      pop();
+      setTimeout(() => sessionStorage.removeItem(handoff), 1000);
+    }));
     async function pickerRoot() {
       const data = await project();
       return data.active_project_root || data.activation_root;
@@ -411,10 +421,22 @@
     }
 
     new ResizeObserver(resize).observe(viewport);
+    let saved = null;
+    if (!initialPath && params.get("popped") === "1" && params.has("media_source")) {
+      try {
+        saved = JSON.parse(sessionStorage.getItem(handoff));
+        sessionStorage.removeItem(handoff);
+      } catch {
+        // Opening an empty pane remains possible when storage is unavailable.
+      }
+    }
+    if (saved) {
+      for (const file of saved.paths) paths.push(file);
+      for (const [file, time] of saved.positions) positions.set(file, time);
+      gridState = saved.gridState;
+    }
     updateSelector();
-    const popped = new URLSearchParams(location.search).get("popped") === "1";
-    load(initialPath || (popped && sessionStorage.getItem(handoff)) || "");
-    if (popped) sessionStorage.removeItem(handoff);
+    load(initialPath || saved?.path || "", saved?.gridMode);
   }
 
   window.ElectroBoyMediaPane = { mount };

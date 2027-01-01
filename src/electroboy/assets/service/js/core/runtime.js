@@ -6096,6 +6096,9 @@
       }
       if (options.popped) {
         parameters.set("popped", "1");
+        if (kind === "media" && options.leafId) {
+          parameters.set("media_source", options.leafId);
+        }
       }
       const artifactItem = requestedArtifactItem === undefined
         ? artifactPreviewItems[0] || null

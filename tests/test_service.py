@@ -4651,6 +4651,8 @@ run("/project", () => "/gone", async path => {
         self.assertIn('page.next_offset', script)
         self.assertIn('item.controls = true', script)
         self.assertIn('new IntersectionObserver', script)
+        self.assertIn('parameters.set("media_source", options.leafId)',
+                      read_service_text_asset("js/core/runtime.js"))
 
     def test_file_browser_window_html_supports_document_selection_mode(self) -> None:
         page = file_browser_window_html("~/ORNL", mode="document")
