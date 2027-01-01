@@ -3370,14 +3370,30 @@ def test_media_collection_grid_and_popout(tmp_path: Path) -> None:
   }
   history.replaceState(null,'','/?pane_instance_id=sample');
   const select=mount('/one/a.svg');
+  const previous=host.querySelector('[aria-keyshortcuts="ArrowLeft"]');
+  const next=host.querySelector('[aria-keyshortcuts="ArrowRight"]');
+  const arrow=(key, target=document.body, options={}) => target.dispatchEvent(
+    new KeyboardEvent('keydown', {key, bubbles:true, cancelable:true, ...options})
+  );
+  check(previous.hidden && next.hidden && arrow('ArrowRight'), 'single file navigation');
   click('Open'); await wait(); click('Open'); await wait();
   check(select.length===2 && select.options[0].text==='/one/a.svg', 'duplicates');
+  check(!previous.hidden && !next.hidden, 'missing chevrons');
+  check(!arrow('ArrowRight') && select.value==='/one/a.svg','next wraps');
+  check(!arrow('ArrowLeft') && select.value==='/two/a.svg','previous wraps');
+  previous.click();
+  check(select.value==='/one/a.svg','previous click');
+  next.click();
+  check(select.value==='/two/a.svg','next click');
+  check(arrow('ArrowLeft', select) && arrow('ArrowLeft', document.body, {altKey:true}),
+        'dropdown or browser shortcut intercepted');
   click('Open Folder'); await wait();
   check(errors[0]==='failed page' && select.length===2, 'partial import');
   fail=false;
   click('Open Folder'); await wait(); click('Open Folder'); await wait();
   check(select.length===4 && select.options[3].value==='/two/movie.webm','folder order');
   const grid=()=>host.querySelector('.media-grid');
+  check(previous.hidden && next.hidden && arrow('ArrowLeft'), 'grid navigation');
   check(grid().children.length===4 && grid().querySelector('video').controls,'grid');
   grid().querySelector('video').click();
   check(grid(), 'player activation');
@@ -3391,6 +3407,13 @@ def test_media_collection_grid_and_popout(tmp_path: Path) -> None:
   check(grid().style.transform===zoom,'restore zoom');
   grid().lastChild.querySelector('button').click();
   check(!grid() && select.value==='/two/movie.webm','video activation');
+  const video=document.createElement('video');
+  host.append(video);
+  check(arrow('ArrowLeft', video) && select.value==='/two/movie.webm','native video seeking');
+  video.remove();
+  arrow('ArrowLeft');
+  check(select.value==='/two/b.JPG','previous in mixed collection');
+  arrow('ArrowRight');
   title.querySelector('[title="Grid"]').click();
   click('Pop');
   history.replaceState(null,'','/?popped=1&media_source=sample');

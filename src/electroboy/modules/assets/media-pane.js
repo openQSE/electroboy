@@ -30,7 +30,10 @@
     const status = document.createElement("p");
     status.style.margin = "auto";
     status.setAttribute("role", "status");
-    host.replaceChildren(viewport);
+    host.classList.add("media-canvas");
+    const previous = navigationButton("Previous", "ArrowLeft", -1);
+    const nextButton = navigationButton("Next", "ArrowRight", 1);
+    host.replaceChildren(viewport, previous, nextButton);
     let path = "";
     let media = null;
     let scale = null;
@@ -48,6 +51,22 @@
     selector.addEventListener("change", () => load(selector.value));
     title.classList.add("media-header");
     title.replaceChildren(selector, single, gridButton);
+
+    function navigate(step) {
+      const index = paths.indexOf(path);
+      load(paths[(index + step + paths.length) % paths.length]);
+    }
+
+    function navigationButton(label, key, step) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "media-chevron";
+      button.title = label + " file (" + (step < 0 ? "←" : "→") + ")";
+      button.setAttribute("aria-label", label + " file");
+      button.setAttribute("aria-keyshortcuts", key);
+      button.addEventListener("click", () => navigate(step));
+      return button;
+    }
 
     function updateSelector() {
       const counts = new Map();
@@ -220,6 +239,15 @@
     window.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.target.isContentEditable ||
           event.target.closest?.("input, textarea, select")) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (gridMode || paths.length < 2 || drag || event.altKey || event.ctrlKey ||
+            event.metaKey || event.shiftKey || event.target.closest?.(
+              'video, [role="slider"], [role="listbox"], [role="menu"], dialog'
+            )) return;
+        event.preventDefault();
+        navigate(event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
       if (event.code !== "Space") return;
       space = true;
       if (viewport.matches(":hover") && !event.target.closest?.("video, button")) {
@@ -389,6 +417,7 @@
         gridState = null;
         updateSelector();
       }
+      previous.hidden = nextButton.hidden = gridMode || paths.length < 2;
       selector.value = path;
       selector.title = path || "Open media";
       single.setAttribute("aria-pressed", String(!gridMode));
