@@ -92,7 +92,11 @@ def module() -> ServiceModule:
             ),
         ),
         handlers=_HANDLERS,
-        assets=("js/modules/file-browser.js", "js/modules/media-pane.js"),
+        assets=(
+            "js/modules/file-picker.js",
+            "js/modules/file-browser.js",
+            "js/modules/media-pane.js",
+        ),
         asset_package="electroboy.modules",
         capabilities=frozenset({"directory-picker", "file-picker"}),
         state_namespace="file_browser",

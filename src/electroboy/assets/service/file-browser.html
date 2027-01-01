@@ -324,7 +324,7 @@
     const PROJECT_ACTION = SEARCH_PARAMETERS.get("project_action") || "";
     const SELECTION_CHANNEL = SEARCH_PARAMETERS.get("selection_channel") || "";
     const HISTORY_PROJECT = SEARCH_PARAMETERS.get("history_project") || "";
-    const HISTORY_KEY = HISTORY_PROJECT && ["document", "document-new", "file-open", "file-new"].includes(SELECT_MODE)
+    const HISTORY_KEY = HISTORY_PROJECT && ["document", "document-new", "file-open", "file-new", "folder-open"].includes(SELECT_MODE)
       ? "electroboy.file-picker.directory:" + HISTORY_PROJECT : "";
     function savedDirectory() {
       try { return HISTORY_KEY && localStorage.getItem(HISTORY_KEY) || ""; }
@@ -332,10 +332,13 @@
     }
     function rememberDirectory(path) {
       if (!HISTORY_KEY) return;
-      const slash = path.lastIndexOf("/");
-      const parent = slash === 0 ? "/" : path.slice(0, slash);
-      if (!parent) return;
-      try { localStorage.setItem(HISTORY_KEY, parent); } catch (_error) { /* Optional history. */ }
+      let directory = path;
+      if (SELECT_MODE !== "folder-open") {
+        const slash = path.lastIndexOf("/");
+        directory = slash === 0 ? "/" : path.slice(0, slash);
+      }
+      if (!directory) return;
+      try { localStorage.setItem(HISTORY_KEY, directory); } catch (_error) { /* Optional history. */ }
     }
     const pathForm = document.getElementById("pathForm");
     const pathInput = document.getElementById("pathInput");
@@ -356,6 +359,8 @@
         ? "Insert selected file"
       : SELECT_MODE === "document-new"
         ? "Create or open document"
+      : SELECT_MODE === "folder-open"
+        ? "Open Folder"
       : SELECT_MODE === "file-open"
         ? "Open selected file"
       : SELECT_MODE === "file-new"
@@ -572,6 +577,7 @@
     }
 
     function appendEntry(container, entry, depth, root = false) {
+      if (SELECT_MODE === "folder-open" && entry.type === "file") return;
       if (!root && !shouldShow(entry)) {
         return;
       }

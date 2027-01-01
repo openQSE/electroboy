@@ -4605,6 +4605,14 @@ assert.equal(context("/a", "document").savedDirectory(), "/a/chapters");
 assert.equal(context("/b", "file-open").savedDirectory(), "");
 context("/a", "project").rememberDirectory("/wrong/file");
 assert.equal(a.savedDirectory(), "/a/chapters");
+const folder = context("/a", "folder-open");
+assert.equal(folder.savedDirectory(), "/a/chapters");
+folder.rememberDirectory("/external/photos");
+assert.equal(a.savedDirectory(), "/external/photos");
+assert.equal(context("/a", "document").savedDirectory(), "/external/photos");
+assert.equal(context("/b", "folder-open").savedDirectory(), "");
+folder.rememberDirectory("/");
+assert.equal(a.savedDirectory(), "/");
 a.rememberDirectory("/file.tex");
 assert.equal(a.savedDirectory(), "/");
 const calls = [];
@@ -4618,6 +4626,15 @@ run("/project", () => "/gone", async path => {
                                 text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("mode: SELECT_MODE", page)
+
+    def test_shared_pane_picker(self) -> None:
+        page = file_browser_window_html("/tmp", mode="folder-open")
+        self.assertIn('const SELECT_MODE = "folder-open";', page)
+        self.assertIn('"Open Folder"', page)
+        self.assertIn('js/modules/file-picker.js', read_service_text_asset("pane-window.html"))
+        picker = read_service_text_asset("js/modules/file-picker.js")
+        self.assertIn("pickFile:", picker)
+        self.assertIn("pickFolder:", picker)
 
     def test_media_pane_view_controls(self) -> None:
         script = read_service_text_asset("js/modules/media-pane.js")

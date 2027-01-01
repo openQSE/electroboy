@@ -3268,3 +3268,57 @@ def test_sidebar_menu_captures_selection_and_opens_independent_window(tmp_path):
     </script>"""
     result = browser_page_dom(page, tmp_path / "sidebar-chrome")
     assert 'data-result="passed"' in result.stdout, result.stderr
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+def test_shared_picker_routes_concurrent_requests() -> None:
+    asset = Path(__file__).resolve().parents[1] / "src/electroboy/modules/assets/file-picker.js"
+    script = r"""
+const assert = require('node:assert/strict');
+const popups = [], listeners = new Set();
+global.location = new URL('http://localhost/');
+global.window = {
+  open() {
+    const popup = {location:{replace(url){popup.url = new URL(url, location)}},
+                   close(){this.closed = true}};
+    popups.push(popup);
+    return popup;
+  },
+  addEventListener(type, fn) {if (type === 'message') listeners.add(fn)},
+  removeEventListener(type, fn) {listeners.delete(fn)}
+};
+require(process.argv[1]);
+const picker = window.ElectroBoyFilePicker;
+(async () => {
+  const file = picker.pickFile({path:Promise.resolve('/a'), projectRoot:'/project'});
+  const folder = picker.pickFolder({projectRoot:async () => '/b', contextUrl:url => url + '&context_id=test'});
+  await new Promise(resolve => setImmediate(resolve));
+  const [a,b] = popups;
+  assert.equal(a.url.searchParams.get('path'), '/a');
+  assert.equal(a.url.searchParams.get('history_project'), '/project');
+  assert.equal(b.url.searchParams.get('path'), '/b');
+  assert.equal(b.url.searchParams.get('history_project'), '/b');
+  assert.equal(b.url.searchParams.get('context_id'), 'test');
+  const send = (popup, source=popup, origin=location.origin, changes={}) => {
+    const data = {...Object.fromEntries(popup.url.searchParams),
+                  type:'electroboy-file-browser-select', ...changes};
+    for (const fn of listeners) fn({data, source, origin});
+  };
+  send(a,b);
+  send(a,a,'http://wrong');
+  send(a,a,location.origin,{selection_channel:'wrong'});
+  send(a,a,location.origin,{mode:'folder-open'});
+  assert.equal(listeners.size,2);
+  send(b);
+  send(a);
+  assert.deepEqual(await Promise.all([file,folder]),['/a','/b']);
+  const cancelled = picker.pickFolder();
+  popups.at(-1).close();
+  assert.equal(await cancelled,null);
+  await assert.rejects(picker.pickFile({contextUrl(){throw Error('failed')}}), /failed/);
+  window.open = () => null;
+  await assert.rejects(picker.pickFile(), /blocked/);
+  assert.equal(listeners.size,0);
+})();
+"""
+    subprocess.run([NODE, "-e", script, str(asset)], check=True, timeout=5)

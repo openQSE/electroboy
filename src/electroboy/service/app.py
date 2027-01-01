@@ -203,6 +203,7 @@ def file_browser_window_html(
         "document",
         "document-new",
         "file-open",
+        "folder-open",
         "file-new",
         "project-new",
     }
