@@ -4643,6 +4643,14 @@ run("/project", () => "/gone", async path => {
         self.assertIn('viewport.setPointerCapture(event.pointerId)', script)
         self.assertIn('event.button === 0 && space', script)
         self.assertNotIn('event.button === 2', script)
+        self.assertIn('selector.setAttribute("aria-label", "Open media")', script)
+        self.assertIn('picker.pickFolder', script)
+        self.assertIn('picker.pickFile', script)
+        self.assertNotIn("window.open(", script)
+        self.assertIn('tools.menuButton("Open Folder"', script)
+        self.assertIn('page.next_offset', script)
+        self.assertIn('item.controls = true', script)
+        self.assertIn('new IntersectionObserver', script)
 
     def test_file_browser_window_html_supports_document_selection_mode(self) -> None:
         page = file_browser_window_html("~/ORNL", mode="document")

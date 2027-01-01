@@ -3322,3 +3322,92 @@ const picker = window.ElectroBoyFilePicker;
 })();
 """
     subprocess.run([NODE, "-e", script, str(asset)], check=True, timeout=5)
+
+
+@pytest.mark.skipif(CHROME is None, reason="headless Chrome is not installed")
+def test_media_collection_grid(tmp_path: Path) -> None:
+    assets = Path(__file__).resolve().parents[1] / "src/electroboy/modules/assets"
+    pane = (assets / "media-pane.js").read_text()
+    page = """<!doctype html><body><header></header><main style="width:750px;height:450px">
+    </main><aside></aside><script>""" + read_service_tools() + pane + r"""
+(async () => {
+  const check = (value, message) => { if (!value) throw Error(message); };
+  const wait = () => new Promise(resolve => setTimeout(resolve, 10));
+  const host = document.querySelector('main');
+  const title = document.querySelector('header');
+  const tools = document.querySelector('aside');
+  const click = name => tools.querySelector('button[title="' + name + '"]').click();
+  const errors = [];
+  window.alert = message => errors.push(message);
+  async function pickWithHistory(options, path) {
+    check(await options.projectRoot() === '/project', 'missing picker history project');
+    return path;
+  }
+  window.ElectroBoyFilePicker = {
+    pickFile: options => pickWithHistory(options, '/two/a.svg'),
+    pickFolder: options => pickWithHistory(options, '/two')
+  };
+  let fail = true;
+  window.fetch = async url => {
+    const offset = new URL(url, location).searchParams.get('offset');
+    const first = {entries:[
+      {path:'/two/a.svg',type:'file'}, {path:'/two/b.JPG',type:'file'},
+      {path:'/two/readme.txt',type:'file'}, {path:'/two/sub.png',type:'directory'}
+    ],next_offset:4};
+    if (offset === '4' && fail) throw Error('failed page');
+    return {ok:true,json:async () => offset === '0' ? first :
+      {entries:[{path:'/two/movie.webm',type:'file'}],next_offset:null}};
+  };
+  function mount(initialPath) {
+    tools.replaceChildren();
+    window.ElectroBoyMediaPane.mount({
+      host, title, initialPath, project:async()=>({active_project_root:'/project'}),
+      contextUrl:url=>url, controller:{addSection(){
+        const section=document.createElement('div'); tools.append(section); return section;
+      }}
+    });
+    return title.querySelector('select');
+  }
+  const select=mount('/one/a.svg');
+  click('Open'); await wait(); click('Open'); await wait();
+  check(select.length===2 && select.options[0].text==='/one/a.svg', 'duplicates');
+  click('Open Folder'); await wait();
+  check(errors[0]==='failed page' && select.length===2, 'partial import');
+  fail=false;
+  click('Open Folder'); await wait(); click('Open Folder'); await wait();
+  check(select.length===4 && select.options[3].value==='/two/movie.webm','folder order');
+  const grid=()=>host.querySelector('.media-grid');
+  check(grid().children.length===4 && grid().querySelector('video').controls,'grid');
+  grid().querySelector('video').click();
+  check(grid(), 'player activation');
+  const before=grid().style.transform;
+  grid().dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-180,clientX:50,clientY:80}));
+  const zoom=grid().style.transform;
+  check(zoom!==before,'zoom');
+  grid().querySelector('button').click();
+  check(!grid() && select.value==='/one/a.svg','image activation');
+  title.querySelector('[title="Grid"]').click();
+  check(grid().style.transform===zoom,'restore zoom');
+  grid().lastChild.querySelector('button').click();
+  check(!grid() && select.value==='/two/movie.webm','video activation');
+  title.querySelector('[title="Grid"]').click();
+  click('Close');
+  check(select.value==='/two/b.JPG','neighbor');
+  click('Close'); click('Close'); click('Close');
+  check(select.disabled && !grid() && !host.querySelector('video'),'close all');
+  document.body.dataset.result='passed';
+})().catch(e=>document.body.dataset.result=e.message);
+</script></body>"""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/":
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(page.encode())
+
+    result = browser_dom(ThreadingHTTPServer(("127.0.0.1", 0), Handler), tmp_path / "profile")
+    assert 'data-result="passed"' in result.stdout, result.stdout[:2000]
